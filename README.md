@@ -5,9 +5,9 @@
   &nbsp;&nbsp;&nbsp;&nbsp;
   <img src="https://cdn.worldvectorlogo.com/logos/tableau-software.svg" height="45" alt="Tableau" />
   &nbsp;&nbsp;&nbsp;&nbsp;
-  <img src="https://upload.wikimedia.org/wikipedia/commons/3/34/Microsoft_Office_Excel_%282019%E2%80%93present%29.svg" height="45" alt="Excel" />
+  <img src="https://upload.wikimedia.org/wikipedia/commons/3/34/Microsoft_Office_Excel_%282019%E2%80%932025%29.svg" height="45" alt="Excel" />
   &nbsp;&nbsp;&nbsp;&nbsp;
-  <img src="https://www.google.com/s2/favicons?domain=cobusgroup.com&sz=128" height="45" alt="Cobus Group" />
+  <img src="https://www.google.com/s2/favicons?domain=cobusgroup.com&sz=256" height="45" alt="Cobus Group" />
   &nbsp;&nbsp;&nbsp;&nbsp;
-  <img src="https://www.google.com/s2/favicons?domain=veritradecorp.com&sz=128" height="45" alt="Veritrade" />
+  <img src="https://www.veritradecorp.com/Content/Images/veritrade_logo.png" height="45" alt="Veritrade" />
 </p>
