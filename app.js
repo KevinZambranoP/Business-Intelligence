@@ -38,6 +38,7 @@ const COLOR_OPUESTO_OSC = "#0E7490";
 
 let datosPorProvincia = [];
 let datosAnioAnteriorPorProvincia = [];
+const cacheAPI = new Map();
 
 let charts = {
     dispersionXY: null,
@@ -149,19 +150,23 @@ function actualizarDisponibilidadMeses() {
     }
 }
 
-async function fetchConReintento(url, intentos = 3, esperaMs = 1200) {
+function esperar(ms) {
+    return new Promise(resolve => setTimeout(resolve, ms));
+}
+
+async function fetchConReintento(url, intentos = 4, esperaBaseMs = 1500) {
     for (let i = 0; i < intentos; i++) {
         try {
             const res = await fetch(url);
             if (res.ok) return await res.json();
             if ((res.status === 429 || res.status >= 500) && i < intentos - 1) {
-                await new Promise(r => setTimeout(r, esperaMs * (i + 1)));
+                await esperar(esperaBaseMs * (i + 1));
                 continue;
             }
             throw new Error(`HTTP ${res.status}`);
         } catch (err) {
             if (i === intentos - 1) throw err;
-            await new Promise(r => setTimeout(r, esperaMs * (i + 1)));
+            await esperar(esperaBaseMs * (i + 1));
         }
     }
 }
@@ -200,37 +205,49 @@ function parsearRespuestaProvincia(item, idx) {
 }
 
 async function fetchTodasProvinciasBatch(anio, incluirDetalles) {
-    const { inicio, fin } = rangoFechasAnio(anio);
+    const claveCache = `${anio}_${incluirDetalles ? "full" : "mean"}`;
+    if (cacheAPI.has(claveCache)) {
+        return cacheAPI.get(claveCache);
+    }
+
+    const rango = rangoFechasAnio(anio);
     const vars = incluirDetalles
         ? "temperature_2m_max,temperature_2m_min,temperature_2m_mean,relative_humidity_2m_mean,precipitation_sum"
         : "temperature_2m_mean";
 
-    const tamanoLote = 8;
+    const tamanoLote = 6;
     const acumulado = new Array(PROVINCIAS_ECUADOR.length).fill(null).map((_, idx) => ({
         index: idx,
         nombre: PROVINCIAS_ECUADOR[idx].nombre,
         registros: []
     }));
 
-    const promesasLotes = [];
     for (let inicioIdx = 0; inicioIdx < PROVINCIAS_ECUADOR.length; inicioIdx += tamanoLote) {
         const subLista = PROVINCIAS_ECUADOR.slice(inicioIdx, inicioIdx + tamanoLote);
         const lats = subLista.map(p => p.lat).join(",");
         const lons = subLista.map(p => p.lon).join(",");
-        const url = `https://archive-api.open-meteo.com/v1/archive?latitude=${lats}&longitude=${lons}&start_date=${inicio}&end_date=${fin}&daily=${vars}&timezone=America%2FGuayaquil`;
+        const url = `https://archive-api.open-meteo.com/v1/archive?latitude=${lats}&longitude=${lons}&start_date=${rango.inicio}&end_date=${rango.fin}&daily=${vars}&timezone=America%2FGuayaquil`;
 
-        promesasLotes.push(
-            fetchConReintento(url).then(json => {
-                const items = Array.isArray(json) ? json : [json];
-                items.forEach((item, offset) => {
-                    const idxReal = inicioIdx + offset;
-                    acumulado[idxReal] = parsearRespuestaProvincia(item, idxReal);
-                });
-            })
-        );
+        try {
+            const json = await fetchConReintento(url);
+            const items = Array.isArray(json) ? json : [json];
+            items.forEach((item, offset) => {
+                const idxReal = inicioIdx + offset;
+                acumulado[idxReal] = parsearRespuestaProvincia(item, idxReal);
+            });
+        } catch (err) {
+            console.warn(`Lote ${inicioIdx} (${anio}) no respondió:`, err.message);
+        }
+
+        if (inicioIdx + tamanoLote < PROVINCIAS_ECUADOR.length) {
+            await esperar(350);
+        }
     }
 
-    await Promise.allSettled(promesasLotes);
+    if (acumulado.some(p => p.registros.length > 0)) {
+        cacheAPI.set(claveCache, acumulado);
+    }
+
     return acumulado;
 }
 
@@ -242,16 +259,15 @@ async function cargarDatosDesdeAPI() {
 
     const anio = parseInt(document.getElementById("filtro-anio").value, 10);
 
-    const [resActual, resAnterior] = await Promise.allSettled([
-        fetchTodasProvinciasBatch(anio, true),
-        fetchTodasProvinciasBatch(anio - 1, false)
-    ]);
+    const actuales = await fetchTodasProvinciasBatch(anio, true);
+    await esperar(400);
+    const anteriores = await fetchTodasProvinciasBatch(anio - 1, false);
 
-    if (resActual.status === "fulfilled") {
-        datosPorProvincia = resActual.value;
+    if (actuales.some(p => p.registros.length > 0)) {
+        datosPorProvincia = actuales;
     }
-    if (resAnterior.status === "fulfilled") {
-        datosAnioAnteriorPorProvincia = resAnterior.value;
+    if (anteriores.some(p => p.registros.length > 0)) {
+        datosAnioAnteriorPorProvincia = anteriores;
     }
 
     const tieneDatosActuales = datosPorProvincia.some(p => p.registros.length > 0);
@@ -267,7 +283,7 @@ async function cargarDatosDesdeAPI() {
         actualizarTablaProvincias();
     } else {
         dot.className = "w-2 h-2 rounded-full bg-[#7C2D12] inline-block";
-        txtActualizacion.textContent = "Reintentar / Límite API";
+        txtActualizacion.textContent = "Límite API (429)";
     }
 }
 
