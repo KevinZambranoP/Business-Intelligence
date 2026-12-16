@@ -7,16 +7,16 @@ select:hover {
 }
 
 .tabla-scroll::-webkit-scrollbar {
-    width: 8px;
+    width: 7px;
 }
 
 .tabla-scroll::-webkit-scrollbar-track {
-    background: #0f172a;
+    background: #f1f5f9;
     border-radius: 8px;
 }
 
 .tabla-scroll::-webkit-scrollbar-thumb {
-    background: #475569;
+    background: #cbd5e1;
     border-radius: 8px;
 }
 
