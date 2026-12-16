@@ -3,63 +3,46 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Analítica Climática del Ecuador</title>
+    <title>Analítica Climática del Ecuador - Dashboard</title>
     <script src="https://cdn.tailwindcss.com"></script>
     <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
-    <script src="https://cdn.jsdelivr.net/npm/chartjs-plugin-datalabels@2.2.0"></script>
-    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.css" />
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.js"></script>
     <link rel="stylesheet" href="styles.css">
 </head>
-<body class="bg-[#F4F6FA] text-slate-800 min-h-screen flex">
+<body class="bg-slate-900 text-slate-100 min-h-screen font-sans">
+    <div class="max-w-7xl mx-auto px-4 py-7">
 
-    <!-- Barra Lateral Minimalista (Estilo Imagen) -->
-    <aside class="w-16 md:w-20 bg-white border-r border-slate-200/80 flex flex-col items-center py-6 gap-8 shrink-0 hidden sm:flex">
-        <div class="w-10 h-10 rounded-full bg-slate-100 border border-slate-200 flex items-center justify-center text-slate-500 font-bold text-sm">
-            EC
-        </div>
-        <div class="w-8 h-[1px] bg-slate-200"></div>
-        <nav class="flex flex-col gap-6 text-slate-400">
-            <button class="p-2.5 rounded-xl hover:bg-slate-100 transition" title="Inicio">
-                <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M3 12l2-2m0 0l7-7 7 7M5 10v10a1 1 0 001 1h3m10-11l2 2m-2-2v10a1 1 0 01-1 1h-3m-6 0a1 1 0 001-1v-4a1 1 0 011-1h2a1 1 0 011 1v4a1 1 0 001 1m-6 0h6"/></svg>
-            </button>
-            <button class="p-2.5 rounded-xl bg-[#1E6BFF] text-white shadow-md shadow-blue-500/30" title="Analítica">
-                <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 19v-6a2 2 0 00-2-2H5a2 2 0 00-2 2v6a2 2 0 002 2h2a2 2 0 002-2zm0 0V9a2 2 0 012-2h2a2 2 0 012 2v10m-6 0a2 2 0 002 2h2a2 2 0 002-2m0 0V5a2 2 0 012-2h2a2 2 0 012 2v14a2 2 0 01-2 2h-2a2 2 0 01-2-2z"/></svg>
-            </button>
-            <button class="p-2.5 rounded-xl hover:bg-slate-100 transition" title="Regiones">
-                <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M17.657 16.657L13.414 20.9a1.998 1.998 0 01-2.827 0l-4.244-4.243a8 8 0 1111.314 0z"/><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 11a3 3 0 11-6 0 3 3 0 016 0z"/></svg>
-            </button>
-        </nav>
-    </aside>
-
-    <!-- Contenedor Principal -->
-    <main class="flex-1 p-4 md:p-7 max-w-[1440px] mx-auto w-full">
-
-        <!-- Cabecera y Panel de Filtros -->
-        <header class="bg-white rounded-2xl p-4 md:p-5 mb-6 card-shadow flex flex-col xl:flex-row justify-between items-start xl:items-center gap-4">
+        <!-- Encabezado + Última actualización API en esquina superior derecha -->
+        <header class="mb-6 border-b border-slate-700 pb-4 flex flex-col lg:flex-row justify-between items-start lg:items-center gap-4">
             <div>
-                <div class="flex items-center gap-3">
-                    <h1 class="text-xl font-bold text-slate-800">Clima Ecuador Analytics</h1>
-                    <span id="estado-api" class="text-[11px] font-medium px-2.5 py-0.5 rounded-full bg-blue-50 text-[#1E6BFF]">
-                        Conectando...
-                    </span>
-                </div>
-                <p class="text-xs text-slate-400 mt-0.5">Monitoreo provincial histórico y mensual • Open-Meteo API</p>
+                <h1 class="text-2xl md:text-3xl font-bold text-orange-400">Analítica de Temperaturas en Ecuador</h1>
+                <p class="text-slate-400 text-sm mt-1">Registros mensuales, mapa térmico provincial y humedad • Open-Meteo API</p>
             </div>
+            <div class="bg-slate-800 border border-slate-700 rounded-xl px-4 py-2.5 text-right shrink-0">
+                <div class="flex items-center justify-end gap-2">
+                    <span id="estado-api" class="w-2.5 h-2.5 rounded-full bg-amber-400 inline-block"></span>
+                    <span class="text-xs font-semibold uppercase tracking-wider text-slate-300">Última actualización API</span>
+                </div>
+                <p id="ultima-actualizacion" class="text-xs text-cyan-300 font-mono mt-1">Consultando...</p>
+            </div>
+        </header>
 
-            <!-- Filtros Activos (Provincia, Año, Trimestre, Mes) -->
-            <div class="grid grid-cols-2 sm:grid-cols-4 gap-3 w-full xl:w-auto">
+        <!-- Panel de Filtros -->
+        <section class="bg-slate-800 p-5 rounded-xl border border-slate-700 mb-6 shadow-lg">
+            <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
                 <div>
-                    <label class="block text-[10px] font-semibold uppercase tracking-wider text-slate-400 mb-1">Provincia</label>
-                    <select id="filtro-provincia" class="filtro-select w-full"></select>
+                    <label class="block text-xs font-semibold uppercase tracking-wider text-slate-400 mb-2">Provincia</label>
+                    <select id="filtro-provincia" class="w-full bg-slate-900 border border-slate-600 rounded-lg px-3 py-2 text-sm focus:outline-none focus:border-orange-400"></select>
                 </div>
                 <div>
-                    <label class="block text-[10px] font-semibold uppercase tracking-wider text-slate-400 mb-1">Año</label>
-                    <select id="filtro-anio" class="filtro-select w-full"></select>
+                    <label class="block text-xs font-semibold uppercase tracking-wider text-slate-400 mb-2">Año</label>
+                    <select id="filtro-anio" class="w-full bg-slate-900 border border-slate-600 rounded-lg px-3 py-2 text-sm focus:outline-none focus:border-orange-400"></select>
                 </div>
                 <div>
-                    <label class="block text-[10px] font-semibold uppercase tracking-wider text-slate-400 mb-1">Trimestre</label>
-                    <select id="filtro-trimestre" class="filtro-select w-full">
-                        <option value="all">Todos (Q1-Q4)</option>
+                    <label class="block text-xs font-semibold uppercase tracking-wider text-slate-400 mb-2">Trimestre</label>
+                    <select id="filtro-trimestre" class="w-full bg-slate-900 border border-slate-600 rounded-lg px-3 py-2 text-sm focus:outline-none focus:border-orange-400">
+                        <option value="all">Todos los trimestres</option>
                         <option value="Q1">Q1 (Ene - Mar)</option>
                         <option value="Q2">Q2 (Abr - Jun)</option>
                         <option value="Q3">Q3 (Jul - Sep)</option>
@@ -67,8 +50,8 @@
                     </select>
                 </div>
                 <div>
-                    <label class="block text-[10px] font-semibold uppercase tracking-wider text-slate-400 mb-1">Mes</label>
-                    <select id="filtro-mes" class="filtro-select w-full">
+                    <label class="block text-xs font-semibold uppercase tracking-wider text-slate-400 mb-2">Mes</label>
+                    <select id="filtro-mes" class="w-full bg-slate-900 border border-slate-600 rounded-lg px-3 py-2 text-sm focus:outline-none focus:border-orange-400">
                         <option value="all">Todos los meses</option>
                         <option value="0">Enero</option>
                         <option value="1">Febrero</option>
@@ -85,133 +68,109 @@
                     </select>
                 </div>
             </div>
-        </header>
+        </section>
 
-        <!-- FILA 1: Tarjetas Superiores (Estilo Schedule 1, Schedule 3 y Schedule 4) -->
-        <section class="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-6 mb-6">
-            
-            <!-- Tarjeta 1: Anillo de Porcentaje (Días cálidos > 24°C) -->
-            <div class="bg-white rounded-2xl p-5 card-shadow flex flex-col justify-between">
-                <div class="flex justify-between items-center mb-2">
-                    <h2 class="text-sm font-semibold text-slate-700">Distribución Térmica</h2>
-                    <span class="pill-badge">Días &gt; 24°C</span>
-                </div>
-                <div class="relative h-40 flex items-center justify-center my-1">
-                    <canvas id="grafico-anillo"></canvas>
-                    <div class="absolute inset-0 flex flex-col items-center justify-center pointer-events-none">
-                        <span id="porcentaje-calido" class="text-2xl font-bold text-slate-800">--%</span>
+        <!-- Apartado de Métricas Clave (Más alta, Más baja, Humedad promedio) -->
+        <section class="grid grid-cols-1 md:grid-cols-3 gap-6 mb-6">
+            <div class="bg-slate-800 p-5 rounded-xl border border-slate-700">
+                <p class="text-slate-400 text-xs uppercase tracking-wider font-semibold">Temperatura más alta registrada</p>
+                <p id="kpi-max" class="text-3xl font-bold text-orange-500 mt-2">-- °C</p>
+            </div>
+            <div class="bg-slate-800 p-5 rounded-xl border border-slate-700">
+                <p class="text-slate-400 text-xs uppercase tracking-wider font-semibold">Temperatura mínima registrada</p>
+                <p id="kpi-min" class="text-3xl font-bold text-cyan-400 mt-2">-- °C</p>
+            </div>
+            <div class="bg-slate-800 p-5 rounded-xl border border-slate-700">
+                <p class="text-slate-400 text-xs uppercase tracking-wider font-semibold">Humedad promedio</p>
+                <p id="kpi-humedad" class="text-3xl font-bold text-amber-300 mt-2">-- %</p>
+            </div>
+        </section>
+
+        <!-- Mapa de Calor con Círculos + Gráfico de Barras Mes a Mes -->
+        <section class="grid grid-cols-1 lg:grid-cols-2 gap-6 mb-6">
+            <div class="bg-slate-800 p-5 rounded-xl border border-slate-700">
+                <div class="flex flex-wrap justify-between items-center gap-2 mb-3">
+                    <h2 class="text-lg font-semibold text-slate-100">Mapa Térmico por Círculos</h2>
+                    <div class="flex items-center gap-3 text-xs text-slate-300">
+                        <span class="flex items-center gap-1"><i class="w-3 h-3 rounded-full bg-cyan-400 inline-block"></i> Frío (&lt;18°C)</span>
+                        <span class="flex items-center gap-1"><i class="w-3 h-3 rounded-full bg-amber-300 inline-block"></i> Templado</span>
+                        <span class="flex items-center gap-1"><i class="w-3 h-3 rounded-full bg-orange-500 inline-block"></i> Cálido (&gt;24°C)</span>
                     </div>
                 </div>
-                <div class="flex justify-center gap-6 text-[11px] text-slate-500 mt-2">
-                    <span class="flex items-center gap-1.5"><i class="w-3 h-1.5 rounded-full bg-[#1E6BFF] inline-block"></i> Cálido</span>
-                    <span class="flex items-center gap-1.5"><i class="w-3 h-1.5 rounded-full bg-[#FF9F43] inline-block"></i> Templado</span>
-                </div>
+                <div id="mapa-ecuador" class="w-full h-80 rounded-lg border border-slate-700 z-0"></div>
             </div>
 
-            <!-- Tarjeta 2: Tendencia Rápida de Picos Máximos -->
-            <div class="bg-white rounded-2xl p-5 card-shadow flex flex-col justify-between">
-                <div class="flex justify-between items-center mb-2">
-                    <h2 class="text-sm font-semibold text-slate-700">Picos Máximos</h2>
-                    <span class="pill-badge">°C Máx</span>
-                </div>
-                <div class="relative h-40 my-1">
-                    <canvas id="grafico-picos"></canvas>
-                </div>
-                <div class="flex justify-between items-center text-[11px] text-slate-400 mt-2 pt-2 border-t border-slate-100">
-                    <span>Variación térmica del periodo</span>
-                    <span id="badge-amplitud" class="px-2 py-0.5 rounded bg-blue-50 text-[#1E6BFF] font-semibold">-- °C</span>
-                </div>
-            </div>
-
-            <!-- Tarjeta 3: KPIs Numéricos + Gauge Semicircular (Estilo Schedule 4) -->
-            <div class="bg-white rounded-2xl p-5 card-shadow flex flex-col justify-between md:col-span-2 xl:col-span-1">
+            <div class="bg-slate-800 p-5 rounded-xl border border-slate-700">
                 <div class="flex justify-between items-center mb-3">
-                    <h2 class="text-sm font-semibold text-slate-700">Resumen Indicadores</h2>
-                    <span id="etiqueta-periodo" class="pill-badge">Anual</span>
+                    <h2 class="text-lg font-semibold text-slate-100">Temperatura Mes a Mes (°C)</h2>
+                    <span id="etiqueta-barras" class="text-xs text-amber-300 font-medium">Promedio mensual</span>
                 </div>
-                
-                <!-- 3 Métricas superiores -->
-                <div class="grid grid-cols-3 gap-2 text-center mb-2">
-                    <div>
-                        <p class="text-[11px] text-slate-400">Mínima</p>
-                        <p id="kpi-min" class="text-xl font-bold text-slate-800 mt-0.5">--°</p>
-                        <span class="text-[10px] text-blue-500 font-medium">Registro bajo</span>
-                    </div>
-                    <div class="border-x border-slate-100">
-                        <p class="text-[11px] text-slate-400">Máxima</p>
-                        <p id="kpi-max" class="text-xl font-bold text-slate-800 mt-0.5">--°</p>
-                        <span class="text-[10px] text-amber-500 font-medium">Pico alto</span>
-                    </div>
-                    <div>
-                        <p class="text-[11px] text-slate-400">Media</p>
-                        <p id="kpi-media" class="text-xl font-bold text-[#1E6BFF] mt-0.5">--°C</p>
-                        <span class="text-[10px] text-emerald-500 font-medium">Promedio</span>
-                    </div>
-                </div>
-
-                <!-- Medidor Semicircular -->
-                <div class="relative h-28 flex items-center justify-center">
-                    <canvas id="grafico-gauge"></canvas>
-                    <div class="absolute bottom-1 flex justify-between w-44 text-[10px] text-slate-400 font-medium">
-                        <span>0°C</span>
-                        <span class="text-slate-600 font-semibold">Escala 40°C</span>
-                        <span>40°C</span>
-                    </div>
+                <div class="relative h-80">
+                    <canvas id="grafico-barras-mes"></canvas>
                 </div>
             </div>
         </section>
 
-        <!-- FILA 2: Gráficos Principales (Estilo General Stats + Main Schedule) -->
-        <section class="grid grid-cols-1 lg:grid-cols-12 gap-6 mb-6">
-            
-            <!-- Gráfico Suavizado con Área (7 columnas) -->
-            <div class="bg-white rounded-2xl p-5 card-shadow lg:col-span-7">
-                <div class="flex flex-wrap justify-between items-center gap-2 mb-4">
+        <!-- Gráfico Lineal sin Curvas (Tendencia Subida/Bajada) + Gráfico de Humedad -->
+        <section class="grid grid-cols-1 lg:grid-cols-2 gap-6 mb-6">
+            <div class="bg-slate-800 p-5 rounded-xl border border-slate-700">
+                <div class="flex justify-between items-center mb-3">
                     <div>
-                        <h2 class="text-base font-bold text-slate-800">Evolución Térmica Detallada</h2>
-                        <p class="text-[11px] text-slate-400">Temperatura media y máxima con etiquetas de valor</p>
+                        <h2 class="text-lg font-semibold text-slate-100">Tendencia Lineal de Temperatura</h2>
+                        <p class="text-xs text-slate-400">Segmentos rectos para identificar subida o bajada</p>
                     </div>
-                    <div class="flex items-center gap-4 text-[11px] font-medium text-slate-500">
-                        <span class="flex items-center gap-1.5"><i class="w-2.5 h-2.5 rounded-full bg-[#1E6BFF] inline-block"></i> Media (°C)</span>
-                        <span class="flex items-center gap-1.5"><i class="w-2.5 h-2.5 rounded-full bg-[#FF9F43] inline-block"></i> Máxima (°C)</span>
-                    </div>
+                    <span id="indicador-tendencia" class="text-xs font-semibold px-2.5 py-1 rounded-full bg-slate-700 text-slate-200">--</span>
                 </div>
                 <div class="relative h-72">
-                    <canvas id="grafico-evolucion"></canvas>
+                    <canvas id="grafico-tendencia-recta"></canvas>
                 </div>
             </div>
 
-            <!-- Barras Agrupadas Finas (5 columnas) -->
-            <div class="bg-white rounded-2xl p-5 card-shadow lg:col-span-5">
-                <div class="flex justify-between items-center mb-4">
+            <div class="bg-slate-800 p-5 rounded-xl border border-slate-700">
+                <div class="flex justify-between items-center mb-3">
                     <div>
-                        <h2 class="text-base font-bold text-slate-800">Comparativa Máx vs Mín</h2>
-                        <p class="text-[11px] text-slate-400">Contraste térmico por periodo (°C)</p>
+                        <h2 class="text-lg font-semibold text-slate-100">Niveles de Humedad Relativa (%)</h2>
+                        <p class="text-xs text-slate-400">Comportamiento de humedad según filtros activos</p>
                     </div>
-                    <span class="pill-badge">°C</span>
+                    <span class="text-xs text-cyan-400 font-medium">% HR</span>
                 </div>
                 <div class="relative h-72">
-                    <canvas id="grafico-comparativa"></canvas>
+                    <canvas id="grafico-humedad"></canvas>
                 </div>
             </div>
         </section>
 
-        <!-- FILA 3: Barras Redondeadas Anchas (Estilo Account inferior izquierda) -->
-        <section class="bg-white rounded-2xl p-5 card-shadow">
-            <div class="flex justify-between items-center mb-4">
+        <!-- Tabla Comparativa: Mes Actual/Seleccionado vs Mismo Mes Año Anterior -->
+        <section class="bg-slate-800 p-5 rounded-xl border border-slate-700">
+            <div class="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-2 mb-4">
                 <div>
-                    <h2 class="text-base font-bold text-slate-800">Comportamiento de Temperatura Media</h2>
-                    <p class="text-[11px] text-slate-400">Valores promedio exactos por mes o día seleccionado</p>
+                    <h2 class="text-lg font-semibold text-slate-100">Comparativa Mensual vs. Año Anterior por Provincia</h2>
+                    <p id="subtitulo-tabla" class="text-xs text-slate-400">Desplázate dentro de la tabla para ver todas las provincias</p>
                 </div>
-                <span id="subtitulo-barras" class="pill-badge">Vista Mensual</span>
             </div>
-            <div class="relative h-64">
-                <canvas id="grafico-barras-redondas"></canvas>
+
+            <!-- Contenedor con scroll interno (~5 filas visibles) -->
+            <div class="max-h-64 overflow-y-auto rounded-lg border border-slate-700 tabla-scroll">
+                <table class="w-full text-left border-collapse text-sm">
+                    <thead class="bg-slate-900 text-slate-300 text-xs uppercase sticky top-0 z-10">
+                        <tr>
+                            <th class="py-3 px-4 border-b border-slate-700">Provincia</th>
+                            <th id="col-mes-actual" class="py-3 px-4 border-b border-slate-700">Mes Seleccionado</th>
+                            <th id="col-mes-anterior" class="py-3 px-4 border-b border-slate-700">Mismo Mes Año Anterior</th>
+                            <th class="py-3 px-4 border-b border-slate-700">Varianza (°C)</th>
+                            <th class="py-3 px-4 border-b border-slate-700">Estado</th>
+                        </tr>
+                    </thead>
+                    <tbody id="cuerpo-tabla-provincias" class="divide-y divide-slate-700/70">
+                        <tr>
+                            <td colspan="5" class="py-6 px-4 text-center text-slate-400">Cargando comparativa provincial...</td>
+                        </tr>
+                    </tbody>
+                </table>
             </div>
         </section>
 
-    </main>
-
+    </div>
     <script src="app.js"></script>
 </body>
 </html>
