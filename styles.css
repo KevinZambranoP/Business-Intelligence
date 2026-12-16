@@ -1,13 +1,13 @@
 select {
-    transition: border-color 0.2s ease, box-shadow 0.2s ease;
+    transition: border-color 0.15s ease, box-shadow 0.15s ease;
 }
 
 select:hover {
-    border-color: #f97316;
+    border-color: #9A3412;
 }
 
 .tabla-scroll::-webkit-scrollbar {
-    width: 7px;
+    width: 6px;
 }
 
 .tabla-scroll::-webkit-scrollbar-track {
@@ -21,5 +21,10 @@ select:hover {
 }
 
 .tabla-scroll::-webkit-scrollbar-thumb:hover {
-    background: #f97316;
+    background: #9A3412;
+}
+
+.circulo-provincia {
+    cursor: pointer;
+    transition: opacity 0.15s ease, stroke-width 0.15s ease;
 }
