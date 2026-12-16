@@ -23,8 +23,3 @@ select:hover {
 .tabla-scroll::-webkit-scrollbar-thumb:hover {
     background: #7C2D12;
 }
-
-.circulo-provincia {
-    cursor: pointer;
-    transition: opacity 0.15s ease, stroke-width 0.15s ease;
-}
