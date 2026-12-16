@@ -32,7 +32,6 @@ const NOMBRES_MESES_LARGOS = [
     "Julio", "Agosto", "Septiembre", "Octubre", "Noviembre", "Diciembre"
 ];
 
-// Paleta de 3 colores principales: 2 cálidos oscuros (#7C2D12, #B45309) y 1 opuesto (#0E7490)
 const COLOR_CALIDO_OSC = "#7C2D12";
 const COLOR_AMBAR_OSC = "#B45309";
 const COLOR_OPUESTO_OSC = "#0E7490";
@@ -103,9 +102,7 @@ function leerLocalStorage(clave) {
 function guardarLocalStorage(clave, valor) {
     try {
         localStorage.setItem(PREFIJO_STORAGE + clave, JSON.stringify(valor));
-    } catch (_) {
-        // Si localStorage está lleno o bloqueado, se ignora sin afectar la ejecución
-    }
+    } catch (_) {}
 }
 
 function obtenerProvinciasPorRegion(regionSel) {
@@ -153,8 +150,7 @@ function inicializarSelectores() {
     }
 
     selRegion.addEventListener("change", (e) => {
-        const regionSel = e.target.value;
-        poblarOpcionesProvincia(regionSel);
+        poblarOpcionesProvincia(e.target.value);
         cargarDatosDesdeAPI();
     });
 
@@ -203,24 +199,55 @@ function esperar(ms) {
     return new Promise(resolve => setTimeout(resolve, ms));
 }
 
-async function fetchConReintento(url, intentos = 2, esperaBaseMs = 2500) {
-    for (let i = 0; i < intentos; i++) {
-        try {
-            const res = await fetch(url);
-            if (res.ok) return await res.json();
-            if (res.status === 429 && i < intentos - 1) {
-                await esperar(esperaBaseMs * (i + 2));
-                continue;
-            }
-            if (res.status >= 500 && i < intentos - 1) {
-                await esperar(esperaBaseMs * (i + 1));
-                continue;
-            }
-            throw new Error(`HTTP ${res.status}`);
-        } catch (err) {
-            if (i === intentos - 1) throw err;
-            await esperar(esperaBaseMs * (i + 1));
+async function fetchUnaProvincia(provObj, anio, incluirDetalles) {
+    const rango = rangoFechasAnio(anio);
+    const tipo = incluirDetalles ? "full" : "mean";
+    const claveCache = `${provObj.index}_${anio}_${rango.fin}_${tipo}`;
+
+    if (cacheMemoria.has(claveCache)) {
+        return { data: cacheMemoria.get(claveCache), rateLimited: false };
+    }
+
+    const guardada = leerLocalStorage(claveCache);
+    if (guardada && Array.isArray(guardada.registros) && guardada.registros.length > 0) {
+        cacheMemoria.set(claveCache, guardada);
+        return { data: guardada, rateLimited: false };
+    }
+
+    const vars = incluirDetalles
+        ? "temperature_2m_max,temperature_2m_min,temperature_2m_mean,relative_humidity_2m_mean,precipitation_sum"
+        : "temperature_2m_mean";
+
+    const url = `https://archive-api.open-meteo.com/v1/archive?latitude=${provObj.lat}&longitude=${provObj.lon}&start_date=${rango.inicio}&end_date=${rango.fin}&daily=${vars}&timezone=America%2FGuayaquil`;
+
+    try {
+        let res = await fetch(url);
+        if (res.status === 429) {
+            await esperar(4000);
+            res = await fetch(url);
         }
+        if (res.status === 429) {
+            return {
+                data: { index: provObj.index, nombre: provObj.nombre, region: provObj.region, registros: [] },
+                rateLimited: true
+            };
+        }
+        if (!res.ok) throw new Error(`HTTP ${res.status}`);
+
+        const json = await res.json();
+        const item = Array.isArray(json) ? json[0] : json;
+        const parsed = parsearRespuestaProvincia(item, provObj.index);
+        if (parsed.registros.length > 0) {
+            cacheMemoria.set(claveCache, parsed);
+            guardarLocalStorage(claveCache, parsed);
+        }
+        return { data: parsed, rateLimited: false };
+    } catch (err) {
+        console.warn(`Error en ${provObj.nombre} (${anio}):`, err.message);
+        return {
+            data: { index: provObj.index, nombre: provObj.nombre, region: provObj.region, registros: [] },
+            rateLimited: false
+        };
     }
 }
 
@@ -259,48 +286,6 @@ function parsearRespuestaProvincia(item, idx) {
     };
 }
 
-// Consulta una sola provincia a la vez para un año dado, usando caché en memoria y localStorage
-async function fetchUnaProvincia(provObj, anio, incluirDetalles) {
-    const rango = rangoFechasAnio(anio);
-    const tipo = incluirDetalles ? "full" : "mean";
-    const claveCache = `${provObj.index}_${anio}_${rango.fin}_${tipo}`;
-
-    if (cacheMemoria.has(claveCache)) {
-        return cacheMemoria.get(claveCache);
-    }
-
-    const guardada = leerLocalStorage(claveCache);
-    if (guardada && Array.isArray(guardada.registros) && guardada.registros.length > 0) {
-        cacheMemoria.set(claveCache, guardada);
-        return guardada;
-    }
-
-    const vars = incluirDetalles
-        ? "temperature_2m_max,temperature_2m_min,temperature_2m_mean,relative_humidity_2m_mean,precipitation_sum"
-        : "temperature_2m_mean";
-
-    const url = `https://archive-api.open-meteo.com/v1/archive?latitude=${provObj.lat}&longitude=${provObj.lon}&start_date=${rango.inicio}&end_date=${rango.fin}&daily=${vars}&timezone=America%2FGuayaquil`;
-
-    try {
-        const json = await fetchConReintento(url);
-        const item = Array.isArray(json) ? json[0] : json;
-        const parsed = parsearRespuestaProvincia(item, provObj.index);
-        if (parsed.registros.length > 0) {
-            cacheMemoria.set(claveCache, parsed);
-            guardarLocalStorage(claveCache, parsed);
-        }
-        return parsed;
-    } catch (err) {
-        console.warn(`Error en ${provObj.nombre} (${anio}):`, err.message);
-        return {
-            index: provObj.index,
-            nombre: provObj.nombre,
-            region: provObj.region,
-            registros: []
-        };
-    }
-}
-
 async function cargarDatosDesdeAPI() {
     const token = ++tokenConsultaActual;
     const dot = document.getElementById("estado-api");
@@ -313,31 +298,43 @@ async function cargarDatosDesdeAPI() {
 
     datosPorProvincia = [];
     datosAnioAnteriorPorProvincia = [];
+    let bloqueadoPorLimite = false;
 
-    // Peticiones una a la vez dentro de la región seleccionada
     for (let i = 0; i < candidatas.length; i++) {
         if (token !== tokenConsultaActual) return;
         const prov = candidatas[i];
         txtActualizacion.textContent = `${i + 1}/${candidatas.length} ${prov.nombre.split(" ")[0]}...`;
 
-        const actual = await fetchUnaProvincia(prov, anio, true);
+        const resActual = await fetchUnaProvincia(prov, anio, true);
         if (token !== tokenConsultaActual) return;
-        datosPorProvincia.push(actual);
+        datosPorProvincia.push(resActual.data);
+
+        if (resActual.rateLimited) {
+            bloqueadoPorLimite = true;
+            break;
+        }
 
         if (i < candidatas.length - 1) {
-            await esperar(500);
+            await esperar(1100);
         }
     }
 
-    for (let i = 0; i < candidatas.length; i++) {
-        if (token !== tokenConsultaActual) return;
-        const prov = candidatas[i];
-        const anterior = await fetchUnaProvincia(prov, anio - 1, false);
-        if (token !== tokenConsultaActual) return;
-        datosAnioAnteriorPorProvincia.push(anterior);
+    if (!bloqueadoPorLimite) {
+        for (let i = 0; i < candidatas.length; i++) {
+            if (token !== tokenConsultaActual) return;
+            const prov = candidatas[i];
+            const resAnterior = await fetchUnaProvincia(prov, anio - 1, false);
+            if (token !== tokenConsultaActual) return;
+            datosAnioAnteriorPorProvincia.push(resAnterior.data);
 
-        if (i < candidatas.length - 1) {
-            await esperar(400);
+            if (resAnterior.rateLimited) {
+                bloqueadoPorLimite = true;
+                break;
+            }
+
+            if (i < candidatas.length - 1) {
+                await esperar(900);
+            }
         }
     }
 
@@ -353,7 +350,7 @@ async function cargarDatosDesdeAPI() {
         actualizarTablaProvincias();
     } else {
         dot.className = "w-2 h-2 rounded-full bg-[#7C2D12] inline-block";
-        txtActualizacion.textContent = "Sin datos / Límite API";
+        txtActualizacion.textContent = bloqueadoPorLimite ? "Límite API (429)" : "Sin datos API";
         actualizarKPIs([]);
         destruirGraficos();
         actualizarTablaProvincias();
@@ -511,7 +508,6 @@ function actualizarGraficos(datos, puntosDispersion, vistaDiaria) {
     const totalLluvias = serieLluvias.reduce((a, b) => a + b, 0);
     document.getElementById("total-lluvias-badge").textContent = `Total: ${totalLluvias} días`;
 
-    // 1. GRÁFICO DE DISPERSIÓN XY: Temperatura vs Humedad
     charts.dispersionXY = new Chart(document.getElementById("grafico-dispersion-xy"), {
         type: "scatter",
         data: {
@@ -554,7 +550,6 @@ function actualizarGraficos(datos, puntosDispersion, vistaDiaria) {
         }
     });
 
-    // 2. TENDENCIA LINEAL SIN CURVAS (tension: 0)
     const deltaTotal = serieTemp.length >= 2 ? +(serieTemp[serieTemp.length - 1] - serieTemp[0]).toFixed(1) : 0;
     const badgeTendencia = document.getElementById("indicador-tendencia");
     if (deltaTotal > 0) {
@@ -594,7 +589,6 @@ function actualizarGraficos(datos, puntosDispersion, vistaDiaria) {
         }
     });
 
-    // 3. BARRAS TEMP. MES A MES
     charts.barrasMes = new Chart(document.getElementById("grafico-barras-mes"), {
         type: "bar",
         data: {
@@ -617,7 +611,6 @@ function actualizarGraficos(datos, puntosDispersion, vistaDiaria) {
         }
     });
 
-    // 4. NIVELES DE HUMEDAD (%)
     const ctxHum = document.getElementById("grafico-humedad").getContext("2d");
     const gradHum = ctxHum.createLinearGradient(0, 0, 0, 110);
     gradHum.addColorStop(0, "rgba(14, 116, 144, 0.25)");
@@ -649,7 +642,6 @@ function actualizarGraficos(datos, puntosDispersion, vistaDiaria) {
         }
     });
 
-    // 5. GRÁFICO EXTRA: NÚMERO DE LLUVIAS REGISTRADAS X MES (Lineal con Curva)
     const ctxLluvia = document.getElementById("grafico-lluvias-mes").getContext("2d");
     const gradLluvia = ctxLluvia.createLinearGradient(0, 0, 0, 110);
     gradLluvia.addColorStop(0, "rgba(124, 45, 18, 0.20)");
