@@ -25,6 +25,7 @@ const PROVINCIAS_ECUADOR = [
     { nombre: "Zamora Chinchipe", region: "Oriente", lat: -4.0692, lon: -78.9567 }
 ];
 
+const REGION_POR_DEFECTO = "Costa";
 const NOMBRES_MESES_CORTOS = ["Ene", "Feb", "Mar", "Abr", "May", "Jun", "Jul", "Ago", "Sep", "Oct", "Nov", "Dic"];
 const NOMBRES_MESES_LARGOS = [
     "Enero", "Febrero", "Marzo", "Abril", "Mayo", "Junio",
@@ -36,9 +37,11 @@ const COLOR_CALIDO_OSC = "#7C2D12";
 const COLOR_AMBAR_OSC = "#B45309";
 const COLOR_OPUESTO_OSC = "#0E7490";
 
+const PREFIJO_STORAGE = "clima_ec_v1_";
+const cacheMemoria = new Map();
+
 let datosPorProvincia = [];
 let datosAnioAnteriorPorProvincia = [];
-const cacheProvinciaAnio = new Map();
 let tokenConsultaActual = 0;
 
 let charts = {
@@ -87,20 +90,42 @@ function rangoFechasAnio(anio) {
     return { inicio, fin };
 }
 
-function obtenerProvinciasPorRegion(regionSel) {
-    return PROVINCIAS_ECUADOR
-        .map((prov, index) => ({ ...prov, index }))
-        .filter(p => regionSel === "all" || p.region === regionSel);
+function leerLocalStorage(clave) {
+    try {
+        const raw = localStorage.getItem(PREFIJO_STORAGE + clave);
+        if (!raw) return null;
+        return JSON.parse(raw);
+    } catch (_) {
+        return null;
+    }
 }
 
-function poblarOpcionesProvincia(regionSel, mantenerValor = "all") {
+function guardarLocalStorage(clave, valor) {
+    try {
+        localStorage.setItem(PREFIJO_STORAGE + clave, JSON.stringify(valor));
+    } catch (_) {
+        // Si localStorage está lleno o bloqueado, se ignora sin afectar la ejecución
+    }
+}
+
+function obtenerProvinciasPorRegion(regionSel) {
+    const regionValida = ["Costa", "Sierra", "Oriente", "Insular"].includes(regionSel)
+        ? regionSel
+        : REGION_POR_DEFECTO;
+
+    return PROVINCIAS_ECUADOR
+        .map((prov, index) => ({ ...prov, index }))
+        .filter(p => p.region === regionValida);
+}
+
+function poblarOpcionesProvincia(regionSel) {
     const selProvincia = document.getElementById("filtro-provincia");
     const candidatas = obtenerProvinciasPorRegion(regionSel);
 
     selProvincia.innerHTML = "";
     const optTodas = document.createElement("option");
     optTodas.value = "all";
-    optTodas.textContent = regionSel === "all" ? "Todas las provincias" : `Todas (${regionSel})`;
+    optTodas.textContent = `Todas (${regionSel})`;
     selProvincia.appendChild(optTodas);
 
     candidatas.forEach(prov => {
@@ -110,12 +135,13 @@ function poblarOpcionesProvincia(regionSel, mantenerValor = "all") {
         selProvincia.appendChild(option);
     });
 
-    const existeValor = candidatas.some(p => String(p.index) === String(mantenerValor));
-    selProvincia.value = existeValor ? String(mantenerValor) : "all";
+    selProvincia.value = "all";
 }
 
 function inicializarSelectores() {
-    poblarOpcionesProvincia("all", "all");
+    const selRegion = document.getElementById("filtro-region");
+    selRegion.value = REGION_POR_DEFECTO;
+    poblarOpcionesProvincia(REGION_POR_DEFECTO);
 
     const limite = obtenerLimiteMesAnterior();
     const selAnio = document.getElementById("filtro-anio");
@@ -126,9 +152,9 @@ function inicializarSelectores() {
         selAnio.appendChild(option);
     }
 
-    document.getElementById("filtro-region").addEventListener("change", (e) => {
+    selRegion.addEventListener("change", (e) => {
         const regionSel = e.target.value;
-        poblarOpcionesProvincia(regionSel, "all");
+        poblarOpcionesProvincia(regionSel);
         cargarDatosDesdeAPI();
     });
 
@@ -177,12 +203,16 @@ function esperar(ms) {
     return new Promise(resolve => setTimeout(resolve, ms));
 }
 
-async function fetchConReintento(url, intentos = 3, esperaBaseMs = 1500) {
+async function fetchConReintento(url, intentos = 2, esperaBaseMs = 2500) {
     for (let i = 0; i < intentos; i++) {
         try {
             const res = await fetch(url);
             if (res.ok) return await res.json();
-            if ((res.status === 429 || res.status >= 500) && i < intentos - 1) {
+            if (res.status === 429 && i < intentos - 1) {
+                await esperar(esperaBaseMs * (i + 2));
+                continue;
+            }
+            if (res.status >= 500 && i < intentos - 1) {
                 await esperar(esperaBaseMs * (i + 1));
                 continue;
             }
@@ -229,14 +259,22 @@ function parsearRespuestaProvincia(item, idx) {
     };
 }
 
-// Consulta una sola provincia a la vez para un año dado
+// Consulta una sola provincia a la vez para un año dado, usando caché en memoria y localStorage
 async function fetchUnaProvincia(provObj, anio, incluirDetalles) {
-    const claveCache = `${provObj.index}_${anio}_${incluirDetalles ? "full" : "mean"}`;
-    if (cacheProvinciaAnio.has(claveCache)) {
-        return cacheProvinciaAnio.get(claveCache);
+    const rango = rangoFechasAnio(anio);
+    const tipo = incluirDetalles ? "full" : "mean";
+    const claveCache = `${provObj.index}_${anio}_${rango.fin}_${tipo}`;
+
+    if (cacheMemoria.has(claveCache)) {
+        return cacheMemoria.get(claveCache);
     }
 
-    const rango = rangoFechasAnio(anio);
+    const guardada = leerLocalStorage(claveCache);
+    if (guardada && Array.isArray(guardada.registros) && guardada.registros.length > 0) {
+        cacheMemoria.set(claveCache, guardada);
+        return guardada;
+    }
+
     const vars = incluirDetalles
         ? "temperature_2m_max,temperature_2m_min,temperature_2m_mean,relative_humidity_2m_mean,precipitation_sum"
         : "temperature_2m_mean";
@@ -248,7 +286,8 @@ async function fetchUnaProvincia(provObj, anio, incluirDetalles) {
         const item = Array.isArray(json) ? json[0] : json;
         const parsed = parsearRespuestaProvincia(item, provObj.index);
         if (parsed.registros.length > 0) {
-            cacheProvinciaAnio.set(claveCache, parsed);
+            cacheMemoria.set(claveCache, parsed);
+            guardarLocalStorage(claveCache, parsed);
         }
         return parsed;
     } catch (err) {
@@ -275,7 +314,7 @@ async function cargarDatosDesdeAPI() {
     datosPorProvincia = [];
     datosAnioAnteriorPorProvincia = [];
 
-    // Peticiones una a la vez: primero año actual de cada provincia, luego año anterior
+    // Peticiones una a la vez dentro de la región seleccionada
     for (let i = 0; i < candidatas.length; i++) {
         if (token !== tokenConsultaActual) return;
         const prov = candidatas[i];
@@ -286,7 +325,7 @@ async function cargarDatosDesdeAPI() {
         datosPorProvincia.push(actual);
 
         if (i < candidatas.length - 1) {
-            await esperar(250);
+            await esperar(500);
         }
     }
 
@@ -298,7 +337,7 @@ async function cargarDatosDesdeAPI() {
         datosAnioAnteriorPorProvincia.push(anterior);
 
         if (i < candidatas.length - 1) {
-            await esperar(200);
+            await esperar(400);
         }
     }
 
@@ -688,8 +727,7 @@ function actualizarTablaProvincias() {
         listaProvincias = single ? [single] : [];
         document.getElementById("subtitulo-tabla").textContent = single ? `${single.nombre} • ${nombreMes}` : nombreMes;
     } else {
-        const etiquetaRegion = regionSel === "all" ? "Todas las regiones" : regionSel;
-        document.getElementById("subtitulo-tabla").textContent = `${listaProvincias.length} provincias (${etiquetaRegion}) • ${nombreMes} ${anio} vs ${nombreMes} ${anio - 1} (scroll interno)`;
+        document.getElementById("subtitulo-tabla").textContent = `${listaProvincias.length} provincias (${regionSel}) • ${nombreMes} ${anio} vs ${nombreMes} ${anio - 1} (scroll interno)`;
     }
 
     const mapaAnterior = new Map(datosAnioAnteriorPorProvincia.map(p => [p.index, p]));
