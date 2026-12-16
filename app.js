@@ -149,45 +149,89 @@ function actualizarDisponibilidadMeses() {
     }
 }
 
+async function fetchConReintento(url, intentos = 3, esperaMs = 1200) {
+    for (let i = 0; i < intentos; i++) {
+        try {
+            const res = await fetch(url);
+            if (res.ok) return await res.json();
+            if ((res.status === 429 || res.status >= 500) && i < intentos - 1) {
+                await new Promise(r => setTimeout(r, esperaMs * (i + 1)));
+                continue;
+            }
+            throw new Error(`HTTP ${res.status}`);
+        } catch (err) {
+            if (i === intentos - 1) throw err;
+            await new Promise(r => setTimeout(r, esperaMs * (i + 1)));
+        }
+    }
+}
+
+function parsearRespuestaProvincia(item, idx) {
+    if (!item || item.error || !item.daily || !Array.isArray(item.daily.time)) {
+        return {
+            index: idx,
+            nombre: PROVINCIAS_ECUADOR[idx].nombre,
+            registros: []
+        };
+    }
+
+    const daily = item.daily;
+    const registros = daily.time.map((fecha, i) => {
+        const mes = parseInt(fecha.split("-")[1], 10) - 1;
+        const trimestre = `Q${Math.floor(mes / 3) + 1}`;
+        const precip = Array.isArray(daily.precipitation_sum) ? daily.precipitation_sum[i] : null;
+        return {
+            fecha,
+            mes,
+            trimestre,
+            max: Array.isArray(daily.temperature_2m_max) ? daily.temperature_2m_max[i] : null,
+            min: Array.isArray(daily.temperature_2m_min) ? daily.temperature_2m_min[i] : null,
+            media: Array.isArray(daily.temperature_2m_mean) ? daily.temperature_2m_mean[i] : null,
+            humedad: Array.isArray(daily.relative_humidity_2m_mean) ? daily.relative_humidity_2m_mean[i] : null,
+            llovio: precip !== null && precip !== undefined && precip > 0.1 ? 1 : 0
+        };
+    }).filter(r => typeof r.media === "number" && !Number.isNaN(r.media));
+
+    return {
+        index: idx,
+        nombre: PROVINCIAS_ECUADOR[idx].nombre,
+        registros
+    };
+}
+
 async function fetchTodasProvinciasBatch(anio, incluirDetalles) {
     const { inicio, fin } = rangoFechasAnio(anio);
-    const lats = PROVINCIAS_ECUADOR.map(p => p.lat).join(",");
-    const lons = PROVINCIAS_ECUADOR.map(p => p.lon).join(",");
     const vars = incluirDetalles
         ? "temperature_2m_max,temperature_2m_min,temperature_2m_mean,relative_humidity_2m_mean,precipitation_sum"
         : "temperature_2m_mean";
 
-    const url = `https://archive-api.open-meteo.com/v1/archive?latitude=${lats}&longitude=${lons}&start_date=${inicio}&end_date=${fin}&daily=${vars}&timezone=America%2FGuayaquil`;
-    const res = await fetch(url);
-    if (!res.ok) throw new Error(`HTTP ${res.status}`);
-    const json = await res.json();
-    const lista = Array.isArray(json) ? json : [json];
+    const tamanoLote = 8;
+    const acumulado = new Array(PROVINCIAS_ECUADOR.length).fill(null).map((_, idx) => ({
+        index: idx,
+        nombre: PROVINCIAS_ECUADOR[idx].nombre,
+        registros: []
+    }));
 
-    return lista.map((item, idx) => {
-        const daily = item.daily || {};
-        const tiempos = daily.time || [];
-        const registros = tiempos.map((fecha, i) => {
-            const mes = parseInt(fecha.split("-")[1], 10) - 1;
-            const trimestre = `Q${Math.floor(mes / 3) + 1}`;
-            const precip = daily.precipitation_sum ? daily.precipitation_sum[i] : null;
-            return {
-                fecha,
-                mes,
-                trimestre,
-                max: daily.temperature_2m_max ? daily.temperature_2m_max[i] : null,
-                min: daily.temperature_2m_min ? daily.temperature_2m_min[i] : null,
-                media: daily.temperature_2m_mean ? daily.temperature_2m_mean[i] : null,
-                humedad: daily.relative_humidity_2m_mean ? daily.relative_humidity_2m_mean[i] : null,
-                llovio: precip !== null && precip > 0.1 ? 1 : 0
-            };
-        }).filter(r => r.media !== null && r.media !== undefined);
+    const promesasLotes = [];
+    for (let inicioIdx = 0; inicioIdx < PROVINCIAS_ECUADOR.length; inicioIdx += tamanoLote) {
+        const subLista = PROVINCIAS_ECUADOR.slice(inicioIdx, inicioIdx + tamanoLote);
+        const lats = subLista.map(p => p.lat).join(",");
+        const lons = subLista.map(p => p.lon).join(",");
+        const url = `https://archive-api.open-meteo.com/v1/archive?latitude=${lats}&longitude=${lons}&start_date=${inicio}&end_date=${fin}&daily=${vars}&timezone=America%2FGuayaquil`;
 
-        return {
-            index: idx,
-            nombre: PROVINCIAS_ECUADOR[idx].nombre,
-            registros
-        };
-    });
+        promesasLotes.push(
+            fetchConReintento(url).then(json => {
+                const items = Array.isArray(json) ? json : [json];
+                items.forEach((item, offset) => {
+                    const idxReal = inicioIdx + offset;
+                    acumulado[idxReal] = parsearRespuestaProvincia(item, idxReal);
+                });
+            })
+        );
+    }
+
+    await Promise.allSettled(promesasLotes);
+    return acumulado;
 }
 
 async function cargarDatosDesdeAPI() {
@@ -198,28 +242,32 @@ async function cargarDatosDesdeAPI() {
 
     const anio = parseInt(document.getElementById("filtro-anio").value, 10);
 
-    try {
-        const [actuales, anteriores] = await Promise.all([
-            fetchTodasProvinciasBatch(anio, true),
-            fetchTodasProvinciasBatch(anio - 1, false)
-        ]);
+    const [resActual, resAnterior] = await Promise.allSettled([
+        fetchTodasProvinciasBatch(anio, true),
+        fetchTodasProvinciasBatch(anio - 1, false)
+    ]);
 
-        datosPorProvincia = actuales;
-        datosAnioAnteriorPorProvincia = anteriores;
+    if (resActual.status === "fulfilled") {
+        datosPorProvincia = resActual.value;
+    }
+    if (resAnterior.status === "fulfilled") {
+        datosAnioAnteriorPorProvincia = resAnterior.value;
+    }
 
-        const ahora = new Date();
+    const tieneDatosActuales = datosPorProvincia.some(p => p.registros.length > 0);
+    const ahora = new Date();
+
+    if (tieneDatosActuales) {
         txtActualizacion.textContent = ahora.toLocaleString("es-EC", {
             dateStyle: "short",
             timeStyle: "medium"
         });
         dot.className = "w-2 h-2 rounded-full bg-[#0E7490] inline-block";
-
         aplicarFiltrosLocales();
         actualizarTablaProvincias();
-    } catch (err) {
-        console.error("Error Open-Meteo:", err);
+    } else {
         dot.className = "w-2 h-2 rounded-full bg-[#7C2D12] inline-block";
-        txtActualizacion.textContent = "Error al consultar API";
+        txtActualizacion.textContent = "Reintentar / Límite API";
     }
 }
 
