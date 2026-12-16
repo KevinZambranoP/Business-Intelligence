@@ -2,8 +2,6 @@
 
 Dashboard web interactivo diseñado para monitorear, analizar y visualizar los registros históricos y mensuales de temperatura en las **24 provincias del Ecuador**, conectado en tiempo real a una API climática gratuita y desplegado mediante **GitHub Pages**.
 
-🔗 **Demo en vivo:** [Ver Dashboard en GitHub Pages](https://tu-usuario.github.io/ecuador-clima-dashboard/) *(reemplaza `tu-usuario` con tu nombre de usuario de GitHub)*
-
 ---
 
 ## 📊 Características Principales
@@ -29,13 +27,4 @@ Dashboard web interactivo diseñado para monitorear, analizar y visualizar los r
 * **Open-Meteo API** — Fuente de datos meteorológicos históricos y recientes.
 * **GitHub Pages** — Alojamiento estático y despliegue continuo.
 
----
 
-## 📁 Estructura del Proyecto
-
-```text
-ecuador-clima-dashboard/
-├── index.html      # Interfaz principal, filtros, tarjetas KPI y lienzos de gráficos
-├── styles.css      # Estilos y transiciones personalizadas
-├── app.js          # Coordenadas provinciales, peticiones a Open-Meteo y lógica de visualización
-└── README.md       # Documentación del proyecto
