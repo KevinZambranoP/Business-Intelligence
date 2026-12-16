@@ -1,28 +1,28 @@
 const PROVINCIAS_ECUADOR = [
-    { nombre: "Azuay (Cuenca)", lat: -2.9001, lon: -79.0059 },
-    { nombre: "Bolívar (Guaranda)", lat: -1.5926, lon: -79.0010 },
-    { nombre: "Cañar (Azogues)", lat: -2.7397, lon: -78.8486 },
-    { nombre: "Carchi (Tulcán)", lat: 0.8119, lon: -77.7173 },
-    { nombre: "Chimborazo (Riobamba)", lat: -1.6635, lon: -78.6546 },
-    { nombre: "Cotopaxi (Latacunga)", lat: -0.9346, lon: -78.6155 },
-    { nombre: "El Oro (Machala)", lat: -3.2581, lon: -79.9554 },
-    { nombre: "Esmeraldas", lat: 0.9682, lon: -79.6517 },
-    { nombre: "Galápagos (Pto. Baquerizo)", lat: -0.9017, lon: -89.6102 },
-    { nombre: "Guayas (Guayaquil)", lat: -2.1894, lon: -79.8891 },
-    { nombre: "Imbabura (Ibarra)", lat: 0.3517, lon: -78.1223 },
-    { nombre: "Loja", lat: -3.9931, lon: -79.2042 },
-    { nombre: "Los Ríos (Babahoyo)", lat: -1.8022, lon: -79.5344 },
-    { nombre: "Manabí (Portoviejo)", lat: -1.0546, lon: -80.4544 },
-    { nombre: "Morona Santiago (Macas)", lat: -2.3087, lon: -78.1114 },
-    { nombre: "Napo (Tena)", lat: -0.9938, lon: -77.8129 },
-    { nombre: "Orellana (El Coca)", lat: -0.4665, lon: -76.9872 },
-    { nombre: "Pastaza (Puyo)", lat: -1.4837, lon: -78.0026 },
-    { nombre: "Pichincha (Quito)", lat: -0.1807, lon: -78.4678 },
-    { nombre: "Santa Elena", lat: -2.2262, lon: -80.8587 },
-    { nombre: "Santo Domingo", lat: -0.2531, lon: -79.1754 },
-    { nombre: "Sucumbíos (Nueva Loja)", lat: 0.0847, lon: -76.8828 },
-    { nombre: "Tungurahua (Ambato)", lat: -1.2491, lon: -78.6168 },
-    { nombre: "Zamora Chinchipe", lat: -4.0692, lon: -78.9567 }
+    { nombre: "Azuay (Cuenca)", region: "Sierra", lat: -2.9001, lon: -79.0059 },
+    { nombre: "Bolívar (Guaranda)", region: "Sierra", lat: -1.5926, lon: -79.0010 },
+    { nombre: "Cañar (Azogues)", region: "Sierra", lat: -2.7397, lon: -78.8486 },
+    { nombre: "Carchi (Tulcán)", region: "Sierra", lat: 0.8119, lon: -77.7173 },
+    { nombre: "Chimborazo (Riobamba)", region: "Sierra", lat: -1.6635, lon: -78.6546 },
+    { nombre: "Cotopaxi (Latacunga)", region: "Sierra", lat: -0.9346, lon: -78.6155 },
+    { nombre: "El Oro (Machala)", region: "Costa", lat: -3.2581, lon: -79.9554 },
+    { nombre: "Esmeraldas", region: "Costa", lat: 0.9682, lon: -79.6517 },
+    { nombre: "Galápagos (Pto. Baquerizo)", region: "Insular", lat: -0.9017, lon: -89.6102 },
+    { nombre: "Guayas (Guayaquil)", region: "Costa", lat: -2.1894, lon: -79.8891 },
+    { nombre: "Imbabura (Ibarra)", region: "Sierra", lat: 0.3517, lon: -78.1223 },
+    { nombre: "Loja", region: "Sierra", lat: -3.9931, lon: -79.2042 },
+    { nombre: "Los Ríos (Babahoyo)", region: "Costa", lat: -1.8022, lon: -79.5344 },
+    { nombre: "Manabí (Portoviejo)", region: "Costa", lat: -1.0546, lon: -80.4544 },
+    { nombre: "Morona Santiago (Macas)", region: "Oriente", lat: -2.3087, lon: -78.1114 },
+    { nombre: "Napo (Tena)", region: "Oriente", lat: -0.9938, lon: -77.8129 },
+    { nombre: "Orellana (El Coca)", region: "Oriente", lat: -0.4665, lon: -76.9872 },
+    { nombre: "Pastaza (Puyo)", region: "Oriente", lat: -1.4837, lon: -78.0026 },
+    { nombre: "Pichincha (Quito)", region: "Sierra", lat: -0.1807, lon: -78.4678 },
+    { nombre: "Santa Elena", region: "Costa", lat: -2.2262, lon: -80.8587 },
+    { nombre: "Santo Domingo", region: "Costa", lat: -0.2531, lon: -79.1754 },
+    { nombre: "Sucumbíos (Nueva Loja)", region: "Oriente", lat: 0.0847, lon: -76.8828 },
+    { nombre: "Tungurahua (Ambato)", region: "Sierra", lat: -1.2491, lon: -78.6168 },
+    { nombre: "Zamora Chinchipe", region: "Oriente", lat: -4.0692, lon: -78.9567 }
 ];
 
 const NOMBRES_MESES_CORTOS = ["Ene", "Feb", "Mar", "Abr", "May", "Jun", "Jul", "Ago", "Sep", "Oct", "Nov", "Dic"];
@@ -38,7 +38,8 @@ const COLOR_OPUESTO_OSC = "#0E7490";
 
 let datosPorProvincia = [];
 let datosAnioAnteriorPorProvincia = [];
-const cacheAPI = new Map();
+const cacheProvinciaAnio = new Map();
+let tokenConsultaActual = 0;
 
 let charts = {
     dispersionXY: null,
@@ -86,19 +87,35 @@ function rangoFechasAnio(anio) {
     return { inicio, fin };
 }
 
-function inicializarSelectores() {
+function obtenerProvinciasPorRegion(regionSel) {
+    return PROVINCIAS_ECUADOR
+        .map((prov, index) => ({ ...prov, index }))
+        .filter(p => regionSel === "all" || p.region === regionSel);
+}
+
+function poblarOpcionesProvincia(regionSel, mantenerValor = "all") {
     const selProvincia = document.getElementById("filtro-provincia");
+    const candidatas = obtenerProvinciasPorRegion(regionSel);
+
+    selProvincia.innerHTML = "";
     const optTodas = document.createElement("option");
     optTodas.value = "all";
-    optTodas.textContent = "Todas las provincias";
+    optTodas.textContent = regionSel === "all" ? "Todas las provincias" : `Todas (${regionSel})`;
     selProvincia.appendChild(optTodas);
 
-    PROVINCIAS_ECUADOR.forEach((prov, index) => {
+    candidatas.forEach(prov => {
         const option = document.createElement("option");
-        option.value = index;
+        option.value = String(prov.index);
         option.textContent = prov.nombre;
         selProvincia.appendChild(option);
     });
+
+    const existeValor = candidatas.some(p => String(p.index) === String(mantenerValor));
+    selProvincia.value = existeValor ? String(mantenerValor) : "all";
+}
+
+function inicializarSelectores() {
+    poblarOpcionesProvincia("all", "all");
 
     const limite = obtenerLimiteMesAnterior();
     const selAnio = document.getElementById("filtro-anio");
@@ -109,7 +126,13 @@ function inicializarSelectores() {
         selAnio.appendChild(option);
     }
 
-    selProvincia.addEventListener("change", () => {
+    document.getElementById("filtro-region").addEventListener("change", (e) => {
+        const regionSel = e.target.value;
+        poblarOpcionesProvincia(regionSel, "all");
+        cargarDatosDesdeAPI();
+    });
+
+    document.getElementById("filtro-provincia").addEventListener("change", () => {
         aplicarFiltrosLocales();
         actualizarTablaProvincias();
     });
@@ -154,7 +177,7 @@ function esperar(ms) {
     return new Promise(resolve => setTimeout(resolve, ms));
 }
 
-async function fetchConReintento(url, intentos = 4, esperaBaseMs = 1500) {
+async function fetchConReintento(url, intentos = 3, esperaBaseMs = 1500) {
     for (let i = 0; i < intentos; i++) {
         try {
             const res = await fetch(url);
@@ -176,6 +199,7 @@ function parsearRespuestaProvincia(item, idx) {
         return {
             index: idx,
             nombre: PROVINCIAS_ECUADOR[idx].nombre,
+            region: PROVINCIAS_ECUADOR[idx].region,
             registros: []
         };
     }
@@ -200,14 +224,16 @@ function parsearRespuestaProvincia(item, idx) {
     return {
         index: idx,
         nombre: PROVINCIAS_ECUADOR[idx].nombre,
+        region: PROVINCIAS_ECUADOR[idx].region,
         registros
     };
 }
 
-async function fetchTodasProvinciasBatch(anio, incluirDetalles) {
-    const claveCache = `${anio}_${incluirDetalles ? "full" : "mean"}`;
-    if (cacheAPI.has(claveCache)) {
-        return cacheAPI.get(claveCache);
+// Consulta una sola provincia a la vez para un año dado
+async function fetchUnaProvincia(provObj, anio, incluirDetalles) {
+    const claveCache = `${provObj.index}_${anio}_${incluirDetalles ? "full" : "mean"}`;
+    if (cacheProvinciaAnio.has(claveCache)) {
+        return cacheProvinciaAnio.get(claveCache);
     }
 
     const rango = rangoFechasAnio(anio);
@@ -215,65 +241,70 @@ async function fetchTodasProvinciasBatch(anio, incluirDetalles) {
         ? "temperature_2m_max,temperature_2m_min,temperature_2m_mean,relative_humidity_2m_mean,precipitation_sum"
         : "temperature_2m_mean";
 
-    const tamanoLote = 6;
-    const acumulado = new Array(PROVINCIAS_ECUADOR.length).fill(null).map((_, idx) => ({
-        index: idx,
-        nombre: PROVINCIAS_ECUADOR[idx].nombre,
-        registros: []
-    }));
+    const url = `https://archive-api.open-meteo.com/v1/archive?latitude=${provObj.lat}&longitude=${provObj.lon}&start_date=${rango.inicio}&end_date=${rango.fin}&daily=${vars}&timezone=America%2FGuayaquil`;
 
-    for (let inicioIdx = 0; inicioIdx < PROVINCIAS_ECUADOR.length; inicioIdx += tamanoLote) {
-        const subLista = PROVINCIAS_ECUADOR.slice(inicioIdx, inicioIdx + tamanoLote);
-        const lats = subLista.map(p => p.lat).join(",");
-        const lons = subLista.map(p => p.lon).join(",");
-        const url = `https://archive-api.open-meteo.com/v1/archive?latitude=${lats}&longitude=${lons}&start_date=${rango.inicio}&end_date=${rango.fin}&daily=${vars}&timezone=America%2FGuayaquil`;
-
-        try {
-            const json = await fetchConReintento(url);
-            const items = Array.isArray(json) ? json : [json];
-            items.forEach((item, offset) => {
-                const idxReal = inicioIdx + offset;
-                acumulado[idxReal] = parsearRespuestaProvincia(item, idxReal);
-            });
-        } catch (err) {
-            console.warn(`Lote ${inicioIdx} (${anio}) no respondió:`, err.message);
+    try {
+        const json = await fetchConReintento(url);
+        const item = Array.isArray(json) ? json[0] : json;
+        const parsed = parsearRespuestaProvincia(item, provObj.index);
+        if (parsed.registros.length > 0) {
+            cacheProvinciaAnio.set(claveCache, parsed);
         }
-
-        if (inicioIdx + tamanoLote < PROVINCIAS_ECUADOR.length) {
-            await esperar(350);
-        }
+        return parsed;
+    } catch (err) {
+        console.warn(`Error en ${provObj.nombre} (${anio}):`, err.message);
+        return {
+            index: provObj.index,
+            nombre: provObj.nombre,
+            region: provObj.region,
+            registros: []
+        };
     }
-
-    if (acumulado.some(p => p.registros.length > 0)) {
-        cacheAPI.set(claveCache, acumulado);
-    }
-
-    return acumulado;
 }
 
 async function cargarDatosDesdeAPI() {
+    const token = ++tokenConsultaActual;
     const dot = document.getElementById("estado-api");
     const txtActualizacion = document.getElementById("ultima-actualizacion");
     dot.className = "w-2 h-2 rounded-full bg-[#B45309] animate-pulse inline-block";
-    txtActualizacion.textContent = "Consultando API...";
 
+    const regionSel = document.getElementById("filtro-region").value;
     const anio = parseInt(document.getElementById("filtro-anio").value, 10);
+    const candidatas = obtenerProvinciasPorRegion(regionSel);
 
-    const actuales = await fetchTodasProvinciasBatch(anio, true);
-    await esperar(400);
-    const anteriores = await fetchTodasProvinciasBatch(anio - 1, false);
+    datosPorProvincia = [];
+    datosAnioAnteriorPorProvincia = [];
 
-    if (actuales.some(p => p.registros.length > 0)) {
-        datosPorProvincia = actuales;
+    // Peticiones una a la vez: primero año actual de cada provincia, luego año anterior
+    for (let i = 0; i < candidatas.length; i++) {
+        if (token !== tokenConsultaActual) return;
+        const prov = candidatas[i];
+        txtActualizacion.textContent = `${i + 1}/${candidatas.length} ${prov.nombre.split(" ")[0]}...`;
+
+        const actual = await fetchUnaProvincia(prov, anio, true);
+        if (token !== tokenConsultaActual) return;
+        datosPorProvincia.push(actual);
+
+        if (i < candidatas.length - 1) {
+            await esperar(250);
+        }
     }
-    if (anteriores.some(p => p.registros.length > 0)) {
-        datosAnioAnteriorPorProvincia = anteriores;
+
+    for (let i = 0; i < candidatas.length; i++) {
+        if (token !== tokenConsultaActual) return;
+        const prov = candidatas[i];
+        const anterior = await fetchUnaProvincia(prov, anio - 1, false);
+        if (token !== tokenConsultaActual) return;
+        datosAnioAnteriorPorProvincia.push(anterior);
+
+        if (i < candidatas.length - 1) {
+            await esperar(200);
+        }
     }
 
-    const tieneDatosActuales = datosPorProvincia.some(p => p.registros.length > 0);
-    const ahora = new Date();
-
-    if (tieneDatosActuales) {
+    const tieneDatos = datosPorProvincia.some(p => p.registros.length > 0);
+    if (tieneDatos) {
+        const ahora = new Date();
         txtActualizacion.textContent = ahora.toLocaleString("es-EC", {
             dateStyle: "short",
             timeStyle: "medium"
@@ -283,7 +314,10 @@ async function cargarDatosDesdeAPI() {
         actualizarTablaProvincias();
     } else {
         dot.className = "w-2 h-2 rounded-full bg-[#7C2D12] inline-block";
-        txtActualizacion.textContent = "Límite API (429)";
+        txtActualizacion.textContent = "Sin datos / Límite API";
+        actualizarKPIs([]);
+        destruirGraficos();
+        actualizarTablaProvincias();
     }
 }
 
@@ -309,7 +343,6 @@ function aplicarFiltrosLocales() {
     if (provSel === "all") {
         const mapaFecha = new Map();
 
-        // Puntos para el gráfico de dispersión XY: cada punto es una provincia (promedio en el filtro)
         datosPorProvincia.forEach(p => {
             const regs = filtrarSerie(p.registros);
             if (regs.length) {
@@ -348,14 +381,12 @@ function aplicarFiltrosLocales() {
                 min: item.mins.length ? Math.min(...item.mins) : null,
                 media: item.medias.reduce((a, b) => a + b, 0) / item.medias.length,
                 humedad: item.hums.length ? item.hums.reduce((a, b) => a + b, 0) / item.hums.length : null,
-                // Día lluvioso a nivel nacional si al menos el 25% de provincias registraron precipitación
                 llovio: (item.lluvias.reduce((a, b) => a + b, 0) / item.lluvias.length) >= 0.25 ? 1 : 0
             }));
     } else {
-        const pObj = datosPorProvincia[parseInt(provSel, 10)];
+        const pObj = datosPorProvincia.find(p => String(p.index) === String(provSel));
         registrosFiltrados = pObj ? filtrarSerie(pObj.registros) : [];
 
-        // Puntos para el gráfico de dispersión XY: cada registro diario de la provincia filtrada
         puntosDispersion = registrosFiltrados
             .filter(r => r.media !== null && r.humedad !== null)
             .map(r => ({
@@ -441,7 +472,7 @@ function actualizarGraficos(datos, puntosDispersion, vistaDiaria) {
     const totalLluvias = serieLluvias.reduce((a, b) => a + b, 0);
     document.getElementById("total-lluvias-badge").textContent = `Total: ${totalLluvias} días`;
 
-    // 1. GRÁFICO DE DISPERSIÓN XY: Temperatura vs Humedad (Columna izquierda grande)
+    // 1. GRÁFICO DE DISPERSIÓN XY: Temperatura vs Humedad
     charts.dispersionXY = new Chart(document.getElementById("grafico-dispersion-xy"), {
         type: "scatter",
         data: {
@@ -595,7 +626,7 @@ function actualizarGraficos(datos, puntosDispersion, vistaDiaria) {
                 borderColor: COLOR_CALIDO_OSC,
                 backgroundColor: gradLluvia,
                 fill: true,
-                tension: 0.42, // Lineal con curva suave
+                tension: 0.42,
                 borderWidth: 2,
                 pointRadius: 2.5,
                 pointBackgroundColor: COLOR_AMBAR_OSC
@@ -643,6 +674,7 @@ function actualizarTablaProvincias() {
     if (!datosPorProvincia.length) return;
 
     const provSel = document.getElementById("filtro-provincia").value;
+    const regionSel = document.getElementById("filtro-region").value;
     const anio = parseInt(document.getElementById("filtro-anio").value, 10);
     const mesRef = obtenerMesReferenciaTabla();
     const nombreMes = NOMBRES_MESES_LARGOS[mesRef];
@@ -652,17 +684,20 @@ function actualizarTablaProvincias() {
 
     let listaProvincias = datosPorProvincia;
     if (provSel !== "all") {
-        const single = datosPorProvincia[parseInt(provSel, 10)];
+        const single = datosPorProvincia.find(p => String(p.index) === String(provSel));
         listaProvincias = single ? [single] : [];
-        document.getElementById("subtitulo-tabla").textContent = `${single.nombre} • ${nombreMes}`;
+        document.getElementById("subtitulo-tabla").textContent = single ? `${single.nombre} • ${nombreMes}` : nombreMes;
     } else {
-        document.getElementById("subtitulo-tabla").textContent = `24 provincias • ${nombreMes} ${anio} vs ${nombreMes} ${anio - 1} (scroll interno)`;
+        const etiquetaRegion = regionSel === "all" ? "Todas las regiones" : regionSel;
+        document.getElementById("subtitulo-tabla").textContent = `${listaProvincias.length} provincias (${etiquetaRegion}) • ${nombreMes} ${anio} vs ${nombreMes} ${anio - 1} (scroll interno)`;
     }
+
+    const mapaAnterior = new Map(datosAnioAnteriorPorProvincia.map(p => [p.index, p]));
 
     const tbody = document.getElementById("cuerpo-tabla-provincias");
     tbody.innerHTML = listaProvincias.map(p => {
         const promActual = promedioMesEnSerie(p.registros, mesRef);
-        const pAnteriorObj = datosAnioAnteriorPorProvincia[p.index];
+        const pAnteriorObj = mapaAnterior.get(p.index);
         const promAnterior = pAnteriorObj ? promedioMesEnSerie(pAnteriorObj.registros, mesRef) : null;
 
         const actualTxt = promActual !== null ? `${promActual.toFixed(1)} °C` : "N/D";
