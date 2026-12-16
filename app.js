@@ -31,7 +31,7 @@ const NOMBRES_MESES_LARGOS = [
     "Julio", "Agosto", "Septiembre", "Octubre", "Noviembre", "Diciembre"
 ];
 
-// 3 colores principales: 2 cálidos oscuros (#7C2D12, #B45309) y 1 opuesto frío (#0E7490)
+// Paleta de 3 colores principales: 2 cálidos oscuros (#7C2D12, #B45309) y 1 opuesto (#0E7490)
 const COLOR_CALIDO_OSC = "#7C2D12";
 const COLOR_AMBAR_OSC = "#B45309";
 const COLOR_OPUESTO_OSC = "#0E7490";
@@ -40,19 +40,16 @@ let datosPorProvincia = [];
 let datosAnioAnteriorPorProvincia = [];
 
 let charts = {
+    dispersionXY: null,
     barrasMes: null,
     tendenciaRecta: null,
-    humedad: null
+    humedad: null,
+    lluviasMes: null
 };
 
 document.addEventListener("DOMContentLoaded", () => {
     inicializarSelectores();
     cargarDatosDesdeAPI();
-    window.addEventListener("resize", () => {
-        if (datosPorProvincia.length) {
-            renderizarMapaD3(document.getElementById("filtro-provincia").value);
-        }
-    });
 });
 
 function colorPorTemperatura(temp) {
@@ -152,12 +149,12 @@ function actualizarDisponibilidadMeses() {
     }
 }
 
-async function fetchTodasProvinciasBatch(anio, incluirHumedad) {
+async function fetchTodasProvinciasBatch(anio, incluirDetalles) {
     const { inicio, fin } = rangoFechasAnio(anio);
     const lats = PROVINCIAS_ECUADOR.map(p => p.lat).join(",");
     const lons = PROVINCIAS_ECUADOR.map(p => p.lon).join(",");
-    const vars = incluirHumedad
-        ? "temperature_2m_max,temperature_2m_min,temperature_2m_mean,relative_humidity_2m_mean"
+    const vars = incluirDetalles
+        ? "temperature_2m_max,temperature_2m_min,temperature_2m_mean,relative_humidity_2m_mean,precipitation_sum"
         : "temperature_2m_mean";
 
     const url = `https://archive-api.open-meteo.com/v1/archive?latitude=${lats}&longitude=${lons}&start_date=${inicio}&end_date=${fin}&daily=${vars}&timezone=America%2FGuayaquil`;
@@ -172,6 +169,7 @@ async function fetchTodasProvinciasBatch(anio, incluirHumedad) {
         const registros = tiempos.map((fecha, i) => {
             const mes = parseInt(fecha.split("-")[1], 10) - 1;
             const trimestre = `Q${Math.floor(mes / 3) + 1}`;
+            const precip = daily.precipitation_sum ? daily.precipitation_sum[i] : null;
             return {
                 fecha,
                 mes,
@@ -179,15 +177,14 @@ async function fetchTodasProvinciasBatch(anio, incluirHumedad) {
                 max: daily.temperature_2m_max ? daily.temperature_2m_max[i] : null,
                 min: daily.temperature_2m_min ? daily.temperature_2m_min[i] : null,
                 media: daily.temperature_2m_mean ? daily.temperature_2m_mean[i] : null,
-                humedad: daily.relative_humidity_2m_mean ? daily.relative_humidity_2m_mean[i] : null
+                humedad: daily.relative_humidity_2m_mean ? daily.relative_humidity_2m_mean[i] : null,
+                llovio: precip !== null && precip > 0.1 ? 1 : 0
             };
         }).filter(r => r.media !== null && r.media !== undefined);
 
         return {
             index: idx,
             nombre: PROVINCIAS_ECUADOR[idx].nombre,
-            lat: PROVINCIAS_ECUADOR[idx].lat,
-            lon: PROVINCIAS_ECUADOR[idx].lon,
             registros
         };
     });
@@ -243,19 +240,37 @@ function aplicarFiltrosLocales() {
     const mesSel = document.getElementById("filtro-mes").value;
 
     let registrosFiltrados = [];
+    let puntosDispersion = [];
 
     if (provSel === "all") {
         const mapaFecha = new Map();
+
+        // Puntos para el gráfico de dispersión XY: cada punto es una provincia (promedio en el filtro)
         datosPorProvincia.forEach(p => {
-            filtrarSerie(p.registros).forEach(r => {
+            const regs = filtrarSerie(p.registros);
+            if (regs.length) {
+                const tProm = regs.reduce((a, b) => a + b.media, 0) / regs.length;
+                const hums = regs.map(r => r.humedad).filter(h => h !== null);
+                if (hums.length) {
+                    const hProm = hums.reduce((a, b) => a + b, 0) / hums.length;
+                    puntosDispersion.push({
+                        x: +tProm.toFixed(1),
+                        y: +hProm.toFixed(1),
+                        label: p.nombre
+                    });
+                }
+            }
+
+            regs.forEach(r => {
                 if (!mapaFecha.has(r.fecha)) {
-                    mapaFecha.set(r.fecha, { fecha: r.fecha, mes: r.mes, trimestre: r.trimestre, maxs: [], mins: [], medias: [], hums: [] });
+                    mapaFecha.set(r.fecha, { fecha: r.fecha, mes: r.mes, trimestre: r.trimestre, maxs: [], mins: [], medias: [], hums: [], lluvias: [] });
                 }
                 const item = mapaFecha.get(r.fecha);
                 if (r.max !== null) item.maxs.push(r.max);
                 if (r.min !== null) item.mins.push(r.min);
                 item.medias.push(r.media);
                 if (r.humedad !== null) item.hums.push(r.humedad);
+                item.lluvias.push(r.llovio);
             });
         });
 
@@ -268,16 +283,26 @@ function aplicarFiltrosLocales() {
                 max: item.maxs.length ? Math.max(...item.maxs) : null,
                 min: item.mins.length ? Math.min(...item.mins) : null,
                 media: item.medias.reduce((a, b) => a + b, 0) / item.medias.length,
-                humedad: item.hums.length ? item.hums.reduce((a, b) => a + b, 0) / item.hums.length : null
+                humedad: item.hums.length ? item.hums.reduce((a, b) => a + b, 0) / item.hums.length : null,
+                // Día lluvioso a nivel nacional si al menos el 25% de provincias registraron precipitación
+                llovio: (item.lluvias.reduce((a, b) => a + b, 0) / item.lluvias.length) >= 0.25 ? 1 : 0
             }));
     } else {
         const pObj = datosPorProvincia[parseInt(provSel, 10)];
         registrosFiltrados = pObj ? filtrarSerie(pObj.registros) : [];
+
+        // Puntos para el gráfico de dispersión XY: cada registro diario de la provincia filtrada
+        puntosDispersion = registrosFiltrados
+            .filter(r => r.media !== null && r.humedad !== null)
+            .map(r => ({
+                x: +r.media.toFixed(1),
+                y: +r.humedad.toFixed(1),
+                label: `${pObj.nombre} (${r.fecha})`
+            }));
     }
 
     actualizarKPIs(registrosFiltrados);
-    renderizarMapaD3(provSel);
-    actualizarGraficos(registrosFiltrados, mesSel !== "all");
+    actualizarGraficos(registrosFiltrados, puntosDispersion, mesSel !== "all");
 }
 
 function actualizarKPIs(datos) {
@@ -292,10 +317,7 @@ function actualizarKPIs(datos) {
     const maxVals = datos.map(d => d.max).filter(v => v !== null);
     const minVals = datos.map(d => d.min).filter(v => v !== null);
     const humVals = datos.map(d => d.humedad).filter(v => v !== null);
-
-    const rangosDiarios = datos
-        .filter(d => d.max !== null && d.min !== null)
-        .map(d => d.max - d.min);
+    const rangosDiarios = datos.filter(d => d.max !== null && d.min !== null).map(d => d.max - d.min);
 
     document.getElementById("kpi-max").textContent = maxVals.length ? `${Math.max(...maxVals).toFixed(1)} °C` : "-- °C";
     document.getElementById("kpi-min").textContent = minVals.length ? `${Math.min(...minVals).toFixed(1)} °C` : "-- °C";
@@ -307,90 +329,6 @@ function actualizarKPIs(datos) {
         : "-- °C";
 }
 
-function renderizarMapaD3(provSel) {
-    const container = document.getElementById("mapa-ecuador-svg");
-    const tooltip = document.getElementById("tooltip-mapa");
-    const width = container.clientWidth || 320;
-    const height = container.clientHeight || 140;
-
-    container.innerHTML = "";
-
-    const svg = d3.select(container)
-        .append("svg")
-        .attr("width", width)
-        .attr("height", height);
-
-    const projection = d3.geoMercator()
-        .center([-78.3, -1.6])
-        .scale(Math.min(width, height * 1.9) * 2.4)
-        .translate([width * 0.58, height * 0.52]);
-
-    const gridGroup = svg.append("g").attr("stroke", "#e2e8f0").attr("stroke-width", 0.6);
-    [-80, -78, -76].forEach(lon => {
-        const [x] = projection([lon, 0]);
-        gridGroup.append("line").attr("x1", x).attr("x2", x).attr("y1", 0).attr("y2", height);
-    });
-    [-3, -1, 1].forEach(lat => {
-        const [, y] = projection([-78, lat]);
-        gridGroup.append("line").attr("x1", 0).attr("x2", width).attr("y1", y).attr("y2", y);
-    });
-
-    svg.append("rect")
-        .attr("x", 6)
-        .attr("y", height - 38)
-        .attr("width", 74)
-        .attr("height", 32)
-        .attr("rx", 4)
-        .attr("fill", "#ffffff")
-        .attr("stroke", "#cbd5e1")
-        .attr("stroke-dasharray", "2,2");
-
-    svg.append("text")
-        .attr("x", 10)
-        .attr("y", height - 27)
-        .attr("font-size", "8px")
-        .attr("fill", "#64748b")
-        .text("Galápagos");
-
-    const puntos = datosPorProvincia.map(p => {
-        const regs = filtrarSerie(p.registros);
-        const tempProm = regs.length
-            ? +(regs.reduce((a, b) => a + b.media, 0) / regs.length).toFixed(1)
-            : null;
-        const esGalapagos = p.lon < -85;
-        let cx, cy;
-        if (esGalapagos) {
-            cx = 43 + (p.lon + 89.6) * 9;
-            cy = height - 18 - (p.lat + 0.9) * 9;
-        } else {
-            [cx, cy] = projection([p.lon, p.lat]);
-        }
-        return { ...p, tempProm, cx, cy };
-    });
-
-    svg.selectAll("circle.circulo-provincia")
-        .data(puntos)
-        .enter()
-        .append("circle")
-        .attr("class", "circulo-provincia")
-        .attr("cx", d => d.cx)
-        .attr("cy", d => d.cy)
-        .attr("r", d => (provSel === "all" || parseInt(provSel, 10) === d.index) ? 5.5 : 3.8)
-        .attr("fill", d => colorPorTemperatura(d.tempProm))
-        .attr("fill-opacity", d => (provSel === "all" || parseInt(provSel, 10) === d.index) ? 0.92 : 0.3)
-        .attr("stroke", "#1e293b")
-        .attr("stroke-width", d => (provSel === "all" || parseInt(provSel, 10) === d.index) ? 1.4 : 0.7)
-        .on("mousemove", (event, d) => {
-            tooltip.classList.remove("hidden");
-            tooltip.style.left = `${event.clientX + 10}px`;
-            tooltip.style.top = `${event.clientY - 24}px`;
-            tooltip.innerHTML = `<strong>${d.nombre}</strong>: ${d.tempProm !== null ? d.tempProm + " °C" : "N/D"}`;
-        })
-        .on("mouseleave", () => {
-            tooltip.classList.add("hidden");
-        });
-}
-
 function destruirGraficos() {
     Object.keys(charts).forEach(k => {
         if (charts[k]) {
@@ -400,25 +338,28 @@ function destruirGraficos() {
     });
 }
 
-function actualizarGraficos(datos, vistaDiaria) {
+function actualizarGraficos(datos, puntosDispersion, vistaDiaria) {
     destruirGraficos();
     if (!datos.length) return;
 
     let etiquetas = [];
     let serieTemp = [];
     let serieHum = [];
+    let serieLluvias = [];
 
     if (vistaDiaria) {
         etiquetas = datos.map(d => d.fecha.slice(8));
         serieTemp = datos.map(d => +d.media.toFixed(1));
         serieHum = datos.map(d => (d.humedad !== null ? +d.humedad.toFixed(1) : null));
+        serieLluvias = datos.map(d => d.llovio);
         document.getElementById("etiqueta-barras").textContent = "Diario";
     } else {
         const grupos = {};
         datos.forEach(d => {
-            if (!grupos[d.mes]) grupos[d.mes] = { temps: [], hums: [] };
+            if (!grupos[d.mes]) grupos[d.mes] = { temps: [], hums: [], lluvias: 0 };
             grupos[d.mes].temps.push(d.media);
             if (d.humedad !== null) grupos[d.mes].hums.push(d.humedad);
+            grupos[d.mes].lluvias += d.llovio;
         });
         Object.keys(grupos).sort((a, b) => a - b).forEach(m => {
             etiquetas.push(NOMBRES_MESES_CORTOS[m]);
@@ -428,45 +369,69 @@ function actualizarGraficos(datos, vistaDiaria) {
                 ? grupos[m].hums.reduce((a, b) => a + b, 0) / grupos[m].hums.length
                 : null;
             serieHum.push(hAvg !== null ? +hAvg.toFixed(1) : null);
+            serieLluvias.push(grupos[m].lluvias);
         });
         document.getElementById("etiqueta-barras").textContent = "Mensual";
     }
 
-    // 1. Barras mes a mes
-    charts.barrasMes = new Chart(document.getElementById("grafico-barras-mes"), {
-        type: "bar",
+    const totalLluvias = serieLluvias.reduce((a, b) => a + b, 0);
+    document.getElementById("total-lluvias-badge").textContent = `Total: ${totalLluvias} días`;
+
+    // 1. GRÁFICO DE DISPERSIÓN XY: Temperatura vs Humedad (Columna izquierda grande)
+    charts.dispersionXY = new Chart(document.getElementById("grafico-dispersion-xy"), {
+        type: "scatter",
         data: {
-            labels: etiquetas,
             datasets: [{
-                label: "Temp. (°C)",
-                data: serieTemp,
-                backgroundColor: serieTemp.map(t => colorPorTemperatura(t)),
-                borderRadius: 4
+                label: "Temp (°C) vs Humedad (%)",
+                data: puntosDispersion,
+                backgroundColor: puntosDispersion.map(p => colorPorTemperatura(p.x)),
+                borderColor: "#1e293b",
+                borderWidth: 1,
+                pointRadius: puntosDispersion.length > 60 ? 3.5 : 5.5,
+                pointHoverRadius: 7
             }]
         },
         options: {
             responsive: true,
             maintainAspectRatio: false,
-            plugins: { legend: { display: false } },
+            plugins: {
+                legend: { display: false },
+                tooltip: {
+                    callbacks: {
+                        label: ctx => {
+                            const pt = ctx.raw;
+                            return `${pt.label}: ${pt.x}°C | ${pt.y}% HR`;
+                        }
+                    }
+                }
+            },
             scales: {
-                x: { ticks: { color: "#475569", font: { size: 9 } }, grid: { display: false } },
-                y: { ticks: { color: "#475569", font: { size: 9 } }, grid: { color: "#e2e8f0" } }
+                x: {
+                    title: { display: true, text: "Temperatura (°C)", color: "#475569", font: { size: 10, weight: "600" } },
+                    ticks: { color: "#475569", font: { size: 9 } },
+                    grid: { color: "#e2e8f0" }
+                },
+                y: {
+                    title: { display: true, text: "Humedad (%)", color: "#475569", font: { size: 10, weight: "600" } },
+                    ticks: { color: "#475569", font: { size: 9 } },
+                    grid: { color: "#e2e8f0" }
+                }
             }
         }
     });
 
-    // 2. Gráfico lineal sin curvas (tension: 0)
+    // 2. TENDENCIA LINEAL SIN CURVAS (tension: 0)
     const deltaTotal = serieTemp.length >= 2 ? +(serieTemp[serieTemp.length - 1] - serieTemp[0]).toFixed(1) : 0;
     const badgeTendencia = document.getElementById("indicador-tendencia");
     if (deltaTotal > 0) {
         badgeTendencia.textContent = `▲ +${deltaTotal}°`;
-        badgeTendencia.className = "text-[9px] font-semibold px-1.5 py-0.5 rounded-full bg-amber-100 text-[#7C2D12]";
+        badgeTendencia.className = "text-[9px] font-semibold px-2 py-0.5 rounded-full bg-amber-100 text-[#7C2D12]";
     } else if (deltaTotal < 0) {
         badgeTendencia.textContent = `▼ ${deltaTotal}°`;
-        badgeTendencia.className = "text-[9px] font-semibold px-1.5 py-0.5 rounded-full bg-cyan-100 text-[#0E7490]";
+        badgeTendencia.className = "text-[9px] font-semibold px-2 py-0.5 rounded-full bg-cyan-100 text-[#0E7490]";
     } else {
         badgeTendencia.textContent = "= 0.0°";
-        badgeTendencia.className = "text-[9px] font-semibold px-1.5 py-0.5 rounded-full bg-slate-100 text-slate-700";
+        badgeTendencia.className = "text-[9px] font-semibold px-2 py-0.5 rounded-full bg-slate-100 text-slate-700";
     }
 
     charts.tendenciaRecta = new Chart(document.getElementById("grafico-tendencia-recta"), {
@@ -495,9 +460,32 @@ function actualizarGraficos(datos, vistaDiaria) {
         }
     });
 
-    // 3. Gráfico de humedad
+    // 3. BARRAS TEMP. MES A MES
+    charts.barrasMes = new Chart(document.getElementById("grafico-barras-mes"), {
+        type: "bar",
+        data: {
+            labels: etiquetas,
+            datasets: [{
+                label: "Temp. (°C)",
+                data: serieTemp,
+                backgroundColor: serieTemp.map(t => colorPorTemperatura(t)),
+                borderRadius: 4
+            }]
+        },
+        options: {
+            responsive: true,
+            maintainAspectRatio: false,
+            plugins: { legend: { display: false } },
+            scales: {
+                x: { ticks: { color: "#475569", font: { size: 9 } }, grid: { display: false } },
+                y: { ticks: { color: "#475569", font: { size: 9 } }, grid: { color: "#e2e8f0" } }
+            }
+        }
+    });
+
+    // 4. NIVELES DE HUMEDAD (%)
     const ctxHum = document.getElementById("grafico-humedad").getContext("2d");
-    const gradHum = ctxHum.createLinearGradient(0, 0, 0, 140);
+    const gradHum = ctxHum.createLinearGradient(0, 0, 0, 110);
     gradHum.addColorStop(0, "rgba(14, 116, 144, 0.25)");
     gradHum.addColorStop(1, "rgba(14, 116, 144, 0.02)");
 
@@ -511,7 +499,7 @@ function actualizarGraficos(datos, vistaDiaria) {
                 borderColor: COLOR_OPUESTO_OSC,
                 backgroundColor: gradHum,
                 fill: true,
-                tension: 0.2,
+                tension: 0.25,
                 pointRadius: 2,
                 pointBackgroundColor: COLOR_OPUESTO_OSC
             }]
@@ -523,6 +511,43 @@ function actualizarGraficos(datos, vistaDiaria) {
             scales: {
                 x: { ticks: { color: "#475569", font: { size: 9 } }, grid: { display: false } },
                 y: { min: 0, max: 100, ticks: { color: "#475569", font: { size: 9 } }, grid: { color: "#e2e8f0" } }
+            }
+        }
+    });
+
+    // 5. GRÁFICO EXTRA: NÚMERO DE LLUVIAS REGISTRADAS X MES (Lineal con Curva)
+    const ctxLluvia = document.getElementById("grafico-lluvias-mes").getContext("2d");
+    const gradLluvia = ctxLluvia.createLinearGradient(0, 0, 0, 110);
+    gradLluvia.addColorStop(0, "rgba(124, 45, 18, 0.20)");
+    gradLluvia.addColorStop(1, "rgba(124, 45, 18, 0.01)");
+
+    charts.lluviasMes = new Chart(ctxLluvia, {
+        type: "line",
+        data: {
+            labels: etiquetas,
+            datasets: [{
+                label: vistaDiaria ? "Lluvia (1=Sí, 0=No)" : "Días con lluvia",
+                data: serieLluvias,
+                borderColor: COLOR_CALIDO_OSC,
+                backgroundColor: gradLluvia,
+                fill: true,
+                tension: 0.42, // Lineal con curva suave
+                borderWidth: 2,
+                pointRadius: 2.5,
+                pointBackgroundColor: COLOR_AMBAR_OSC
+            }]
+        },
+        options: {
+            responsive: true,
+            maintainAspectRatio: false,
+            plugins: { legend: { display: false } },
+            scales: {
+                x: { ticks: { color: "#475569", font: { size: 9 } }, grid: { display: false } },
+                y: {
+                    beginAtZero: true,
+                    ticks: { color: "#475569", font: { size: 9 }, precision: 0 },
+                    grid: { color: "#e2e8f0" }
+                }
             }
         }
     });
