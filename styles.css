@@ -1,37 +1,25 @@
-body {
-    font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
+select {
+    transition: border-color 0.2s ease, box-shadow 0.2s ease;
 }
 
-.card-shadow {
-    box-shadow: 0 4px 20px -2px rgba(15, 23, 42, 0.04), 0 1px 3px 0 rgba(15, 23, 42, 0.02);
-    border: 1px solid rgba(226, 232, 240, 0.7);
+select:hover {
+    border-color: #f97316;
 }
 
-.filtro-select {
-    background-color: #F8FAFC;
-    border: 1px solid #E2E8F0;
-    border-radius: 10px;
-    padding: 6px 10px;
-    font-size: 12px;
-    font-weight: 500;
-    color: #1E293B;
-    outline: none;
-    transition: all 0.2s ease;
-    cursor: pointer;
+.tabla-scroll::-webkit-scrollbar {
+    width: 8px;
 }
 
-.filtro-select:hover, .filtro-select:focus {
-    border-color: #1E6BFF;
-    background-color: #FFFFFF;
-    box-shadow: 0 0 0 3px rgba(30, 107, 255, 0.1);
+.tabla-scroll::-webkit-scrollbar-track {
+    background: #0f172a;
+    border-radius: 8px;
 }
 
-.pill-badge {
-    background-color: #1E6BFF;
-    color: #FFFFFF;
-    font-size: 10px;
-    font-weight: 600;
-    padding: 3px 10px;
-    border-radius: 9999px;
-    letter-spacing: 0.02em;
+.tabla-scroll::-webkit-scrollbar-thumb {
+    background: #475569;
+    border-radius: 8px;
+}
+
+.tabla-scroll::-webkit-scrollbar-thumb:hover {
+    background: #f97316;
 }
