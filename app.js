@@ -31,9 +31,9 @@ const NOMBRES_MESES_LARGOS = [
     "Julio", "Agosto", "Septiembre", "Octubre", "Noviembre", "Diciembre"
 ];
 
-// 3 colores principales: 2 cálidos (#9A3412 terracota oscuro, #D97706 ámbar oscuro) y 1 opuesto (#0E7490 cian oscuro)
-const COLOR_CALIDO_OSC = "#9A3412";
-const COLOR_AMBAR_OSC = "#D97706";
+// 3 colores principales: 2 cálidos oscuros (#7C2D12, #B45309) y 1 opuesto frío (#0E7490)
+const COLOR_CALIDO_OSC = "#7C2D12";
+const COLOR_AMBAR_OSC = "#B45309";
 const COLOR_OPUESTO_OSC = "#0E7490";
 
 let datosPorProvincia = [];
@@ -48,6 +48,11 @@ let charts = {
 document.addEventListener("DOMContentLoaded", () => {
     inicializarSelectores();
     cargarDatosDesdeAPI();
+    window.addEventListener("resize", () => {
+        if (datosPorProvincia.length) {
+            renderizarMapaD3(document.getElementById("filtro-provincia").value);
+        }
+    });
 });
 
 function colorPorTemperatura(temp) {
@@ -191,7 +196,7 @@ async function fetchTodasProvinciasBatch(anio, incluirHumedad) {
 async function cargarDatosDesdeAPI() {
     const dot = document.getElementById("estado-api");
     const txtActualizacion = document.getElementById("ultima-actualizacion");
-    dot.className = "w-2 h-2 rounded-full bg-amber-600 animate-pulse inline-block";
+    dot.className = "w-2 h-2 rounded-full bg-[#B45309] animate-pulse inline-block";
     txtActualizacion.textContent = "Consultando API...";
 
     const anio = parseInt(document.getElementById("filtro-anio").value, 10);
@@ -216,7 +221,7 @@ async function cargarDatosDesdeAPI() {
         actualizarTablaProvincias();
     } catch (err) {
         console.error("Error Open-Meteo:", err);
-        dot.className = "w-2 h-2 rounded-full bg-[#9A3412] inline-block";
+        dot.className = "w-2 h-2 rounded-full bg-[#7C2D12] inline-block";
         txtActualizacion.textContent = "Error al consultar API";
     }
 }
@@ -280,6 +285,7 @@ function actualizarKPIs(datos) {
         document.getElementById("kpi-max").textContent = "-- °C";
         document.getElementById("kpi-min").textContent = "-- °C";
         document.getElementById("kpi-humedad").textContent = "-- %";
+        document.getElementById("kpi-amplitud").textContent = "-- °C";
         return;
     }
 
@@ -287,19 +293,25 @@ function actualizarKPIs(datos) {
     const minVals = datos.map(d => d.min).filter(v => v !== null);
     const humVals = datos.map(d => d.humedad).filter(v => v !== null);
 
+    const rangosDiarios = datos
+        .filter(d => d.max !== null && d.min !== null)
+        .map(d => d.max - d.min);
+
     document.getElementById("kpi-max").textContent = maxVals.length ? `${Math.max(...maxVals).toFixed(1)} °C` : "-- °C";
     document.getElementById("kpi-min").textContent = minVals.length ? `${Math.min(...minVals).toFixed(1)} °C` : "-- °C";
     document.getElementById("kpi-humedad").textContent = humVals.length
         ? `${(humVals.reduce((a, b) => a + b, 0) / humVals.length).toFixed(1)} %`
         : "-- %";
+    document.getElementById("kpi-amplitud").textContent = rangosDiarios.length
+        ? `${(rangosDiarios.reduce((a, b) => a + b, 0) / rangosDiarios.length).toFixed(1)} °C`
+        : "-- °C";
 }
 
-// Mapa vectorial con D3.js (sin licencias ni claves externas)
 function renderizarMapaD3(provSel) {
     const container = document.getElementById("mapa-ecuador-svg");
     const tooltip = document.getElementById("tooltip-mapa");
-    const width = container.clientWidth || 520;
-    const height = container.clientHeight || 192;
+    const width = container.clientWidth || 320;
+    const height = container.clientHeight || 140;
 
     container.innerHTML = "";
 
@@ -308,38 +320,35 @@ function renderizarMapaD3(provSel) {
         .attr("width", width)
         .attr("height", height);
 
-    // Proyección centrada en Ecuador continental (-81.5 a -75.2 lon, -5.0 a 1.5 lat)
     const projection = d3.geoMercator()
         .center([-78.3, -1.6])
-        .scale(width * 3.1)
-        .translate([width * 0.56, height * 0.52]);
+        .scale(Math.min(width, height * 1.9) * 2.4)
+        .translate([width * 0.58, height * 0.52]);
 
-    // Líneas sutiles de cuadrícula geográfica
-    const gridGroup = svg.append("g").attr("stroke", "#e2e8f0").attr("stroke-width", 0.7);
-    [-81, -79, -77, -75].forEach(lon => {
+    const gridGroup = svg.append("g").attr("stroke", "#e2e8f0").attr("stroke-width", 0.6);
+    [-80, -78, -76].forEach(lon => {
         const [x] = projection([lon, 0]);
         gridGroup.append("line").attr("x1", x).attr("x2", x).attr("y1", 0).attr("y2", height);
     });
-    [-4, -2, 0, 1].forEach(lat => {
+    [-3, -1, 1].forEach(lat => {
         const [, y] = projection([-78, lat]);
         gridGroup.append("line").attr("x1", 0).attr("x2", width).attr("y1", y).attr("y2", y);
     });
 
-    // Recuadro discreto para Galápagos en la esquina inferior izquierda
     svg.append("rect")
-        .attr("x", 10)
-        .attr("y", height - 58)
-        .attr("width", 96)
-        .attr("height", 48)
-        .attr("rx", 6)
+        .attr("x", 6)
+        .attr("y", height - 38)
+        .attr("width", 74)
+        .attr("height", 32)
+        .attr("rx", 4)
         .attr("fill", "#ffffff")
         .attr("stroke", "#cbd5e1")
-        .attr("stroke-dasharray", "3,2");
+        .attr("stroke-dasharray", "2,2");
 
     svg.append("text")
-        .attr("x", 16)
-        .attr("y", height - 45)
-        .attr("font-size", "9px")
+        .attr("x", 10)
+        .attr("y", height - 27)
+        .attr("font-size", "8px")
         .attr("fill", "#64748b")
         .text("Galápagos");
 
@@ -351,9 +360,8 @@ function renderizarMapaD3(provSel) {
         const esGalapagos = p.lon < -85;
         let cx, cy;
         if (esGalapagos) {
-            // Posición relativa dentro del recuadro de Galápagos
-            cx = 58 + (p.lon + 89.6) * 14;
-            cy = height - 30 - (p.lat + 0.9) * 14;
+            cx = 43 + (p.lon + 89.6) * 9;
+            cy = height - 18 - (p.lat + 0.9) * 9;
         } else {
             [cx, cy] = projection([p.lon, p.lat]);
         }
@@ -367,16 +375,16 @@ function renderizarMapaD3(provSel) {
         .attr("class", "circulo-provincia")
         .attr("cx", d => d.cx)
         .attr("cy", d => d.cy)
-        .attr("r", d => (provSel === "all" || parseInt(provSel, 10) === d.index) ? 6.5 : 4.5)
+        .attr("r", d => (provSel === "all" || parseInt(provSel, 10) === d.index) ? 5.5 : 3.8)
         .attr("fill", d => colorPorTemperatura(d.tempProm))
-        .attr("fill-opacity", d => (provSel === "all" || parseInt(provSel, 10) === d.index) ? 0.9 : 0.35)
+        .attr("fill-opacity", d => (provSel === "all" || parseInt(provSel, 10) === d.index) ? 0.92 : 0.3)
         .attr("stroke", "#1e293b")
-        .attr("stroke-width", d => (provSel === "all" || parseInt(provSel, 10) === d.index) ? 1.5 : 0.8)
+        .attr("stroke-width", d => (provSel === "all" || parseInt(provSel, 10) === d.index) ? 1.4 : 0.7)
         .on("mousemove", (event, d) => {
             tooltip.classList.remove("hidden");
-            tooltip.style.left = `${event.clientX + 12}px`;
-            tooltip.style.top = `${event.clientY - 28}px`;
-            tooltip.innerHTML = `<strong>${d.nombre}</strong><br/>Temp. media: ${d.tempProm !== null ? d.tempProm + " °C" : "N/D"}`;
+            tooltip.style.left = `${event.clientX + 10}px`;
+            tooltip.style.top = `${event.clientY - 24}px`;
+            tooltip.innerHTML = `<strong>${d.nombre}</strong>: ${d.tempProm !== null ? d.tempProm + " °C" : "N/D"}`;
         })
         .on("mouseleave", () => {
             tooltip.classList.add("hidden");
@@ -401,10 +409,10 @@ function actualizarGraficos(datos, vistaDiaria) {
     let serieHum = [];
 
     if (vistaDiaria) {
-        etiquetas = datos.map(d => d.fecha.slice(5));
+        etiquetas = datos.map(d => d.fecha.slice(8));
         serieTemp = datos.map(d => +d.media.toFixed(1));
         serieHum = datos.map(d => (d.humedad !== null ? +d.humedad.toFixed(1) : null));
-        document.getElementById("etiqueta-barras").textContent = "Promedio diario del mes";
+        document.getElementById("etiqueta-barras").textContent = "Diario";
     } else {
         const grupos = {};
         datos.forEach(d => {
@@ -421,16 +429,16 @@ function actualizarGraficos(datos, vistaDiaria) {
                 : null;
             serieHum.push(hAvg !== null ? +hAvg.toFixed(1) : null);
         });
-        document.getElementById("etiqueta-barras").textContent = "Promedio mensual";
+        document.getElementById("etiqueta-barras").textContent = "Mensual";
     }
 
-    // 1. Gráfico de barras mes a mes
+    // 1. Barras mes a mes
     charts.barrasMes = new Chart(document.getElementById("grafico-barras-mes"), {
         type: "bar",
         data: {
             labels: etiquetas,
             datasets: [{
-                label: "Temperatura (°C)",
+                label: "Temp. (°C)",
                 data: serieTemp,
                 backgroundColor: serieTemp.map(t => colorPorTemperatura(t)),
                 borderRadius: 4
@@ -441,8 +449,8 @@ function actualizarGraficos(datos, vistaDiaria) {
             maintainAspectRatio: false,
             plugins: { legend: { display: false } },
             scales: {
-                x: { ticks: { color: "#475569", font: { size: 10 } }, grid: { display: false } },
-                y: { ticks: { color: "#475569", font: { size: 10 } }, grid: { color: "#e2e8f0" } }
+                x: { ticks: { color: "#475569", font: { size: 9 } }, grid: { display: false } },
+                y: { ticks: { color: "#475569", font: { size: 9 } }, grid: { color: "#e2e8f0" } }
             }
         }
     });
@@ -451,14 +459,14 @@ function actualizarGraficos(datos, vistaDiaria) {
     const deltaTotal = serieTemp.length >= 2 ? +(serieTemp[serieTemp.length - 1] - serieTemp[0]).toFixed(1) : 0;
     const badgeTendencia = document.getElementById("indicador-tendencia");
     if (deltaTotal > 0) {
-        badgeTendencia.textContent = `▲ Subió (+${deltaTotal} °C)`;
-        badgeTendencia.className = "text-[11px] font-semibold px-2.5 py-0.5 rounded-full bg-amber-100 text-[#7C2D12]";
+        badgeTendencia.textContent = `▲ +${deltaTotal}°`;
+        badgeTendencia.className = "text-[9px] font-semibold px-1.5 py-0.5 rounded-full bg-amber-100 text-[#7C2D12]";
     } else if (deltaTotal < 0) {
-        badgeTendencia.textContent = `▼ Bajó (${deltaTotal} °C)`;
-        badgeTendencia.className = "text-[11px] font-semibold px-2.5 py-0.5 rounded-full bg-cyan-100 text-[#0E7490]";
+        badgeTendencia.textContent = `▼ ${deltaTotal}°`;
+        badgeTendencia.className = "text-[9px] font-semibold px-1.5 py-0.5 rounded-full bg-cyan-100 text-[#0E7490]";
     } else {
-        badgeTendencia.textContent = "= Estable (0.0 °C)";
-        badgeTendencia.className = "text-[11px] font-semibold px-2.5 py-0.5 rounded-full bg-slate-100 text-slate-700";
+        badgeTendencia.textContent = "= 0.0°";
+        badgeTendencia.className = "text-[9px] font-semibold px-1.5 py-0.5 rounded-full bg-slate-100 text-slate-700";
     }
 
     charts.tendenciaRecta = new Chart(document.getElementById("grafico-tendencia-recta"), {
@@ -466,13 +474,13 @@ function actualizarGraficos(datos, vistaDiaria) {
         data: {
             labels: etiquetas,
             datasets: [{
-                label: "Temperatura (°C)",
+                label: "Temp. (°C)",
                 data: serieTemp,
                 borderColor: COLOR_AMBAR_OSC,
                 backgroundColor: COLOR_AMBAR_OSC,
                 borderWidth: 2,
                 tension: 0,
-                pointRadius: 3,
+                pointRadius: 2.5,
                 pointBackgroundColor: COLOR_CALIDO_OSC
             }]
         },
@@ -481,15 +489,15 @@ function actualizarGraficos(datos, vistaDiaria) {
             maintainAspectRatio: false,
             plugins: { legend: { display: false } },
             scales: {
-                x: { ticks: { color: "#475569", font: { size: 10 } }, grid: { display: false } },
-                y: { ticks: { color: "#475569", font: { size: 10 } }, grid: { color: "#e2e8f0" } }
+                x: { ticks: { color: "#475569", font: { size: 9 } }, grid: { display: false } },
+                y: { ticks: { color: "#475569", font: { size: 9 } }, grid: { color: "#e2e8f0" } }
             }
         }
     });
 
     // 3. Gráfico de humedad
     const ctxHum = document.getElementById("grafico-humedad").getContext("2d");
-    const gradHum = ctxHum.createLinearGradient(0, 0, 0, 180);
+    const gradHum = ctxHum.createLinearGradient(0, 0, 0, 140);
     gradHum.addColorStop(0, "rgba(14, 116, 144, 0.25)");
     gradHum.addColorStop(1, "rgba(14, 116, 144, 0.02)");
 
@@ -498,13 +506,13 @@ function actualizarGraficos(datos, vistaDiaria) {
         data: {
             labels: etiquetas,
             datasets: [{
-                label: "Humedad Relativa (%)",
+                label: "Humedad (%)",
                 data: serieHum,
                 borderColor: COLOR_OPUESTO_OSC,
                 backgroundColor: gradHum,
                 fill: true,
                 tension: 0.2,
-                pointRadius: 2.5,
+                pointRadius: 2,
                 pointBackgroundColor: COLOR_OPUESTO_OSC
             }]
         },
@@ -513,8 +521,8 @@ function actualizarGraficos(datos, vistaDiaria) {
             maintainAspectRatio: false,
             plugins: { legend: { display: false } },
             scales: {
-                x: { ticks: { color: "#475569", font: { size: 10 } }, grid: { display: false } },
-                y: { min: 0, max: 100, ticks: { color: "#475569", font: { size: 10 } }, grid: { color: "#e2e8f0" } }
+                x: { ticks: { color: "#475569", font: { size: 9 } }, grid: { display: false } },
+                y: { min: 0, max: 100, ticks: { color: "#475569", font: { size: 9 } }, grid: { color: "#e2e8f0" } }
             }
         }
     });
@@ -557,9 +565,9 @@ function actualizarTablaProvincias() {
     if (provSel !== "all") {
         const single = datosPorProvincia[parseInt(provSel, 10)];
         listaProvincias = single ? [single] : [];
-        document.getElementById("subtitulo-tabla").textContent = `Comparativa para ${single.nombre} (${nombreMes})`;
+        document.getElementById("subtitulo-tabla").textContent = `${single.nombre} • ${nombreMes}`;
     } else {
-        document.getElementById("subtitulo-tabla").textContent = `Todas las provincias (24) • ${nombreMes} ${anio} vs ${nombreMes} ${anio - 1} (scroll interno para ver las demás)`;
+        document.getElementById("subtitulo-tabla").textContent = `24 provincias • ${nombreMes} ${anio} vs ${nombreMes} ${anio - 1} (scroll interno)`;
     }
 
     const tbody = document.getElementById("cuerpo-tabla-provincias");
@@ -572,27 +580,27 @@ function actualizarTablaProvincias() {
         const anteriorTxt = promAnterior !== null ? `${promAnterior.toFixed(1)} °C` : "N/D";
 
         let varianzaTxt = "N/D";
-        let estadoHtml = `<span class="text-[11px] text-slate-400">Sin dato</span>`;
+        let estadoHtml = `<span class="text-[10px] text-slate-400">Sin dato</span>`;
 
         if (promActual !== null && promAnterior !== null) {
             const diff = +(promActual - promAnterior).toFixed(1);
             varianzaTxt = `${diff > 0 ? "+" : ""}${diff.toFixed(1)} °C`;
             if (diff > 0) {
-                estadoHtml = `<span class="text-[11px] font-semibold px-2 py-0.5 rounded-full bg-amber-100 text-[#7C2D12]">Mayor</span>`;
+                estadoHtml = `<span class="text-[10px] font-semibold px-2 py-0.5 rounded-full bg-amber-100 text-[#7C2D12]">Mayor</span>`;
             } else if (diff < 0) {
-                estadoHtml = `<span class="text-[11px] font-semibold px-2 py-0.5 rounded-full bg-cyan-100 text-[#0E7490]">Menor</span>`;
+                estadoHtml = `<span class="text-[10px] font-semibold px-2 py-0.5 rounded-full bg-cyan-100 text-[#0E7490]">Menor</span>`;
             } else {
-                estadoHtml = `<span class="text-[11px] font-semibold px-2 py-0.5 rounded-full bg-slate-100 text-slate-700">Igual</span>`;
+                estadoHtml = `<span class="text-[10px] font-semibold px-2 py-0.5 rounded-full bg-slate-100 text-slate-700">Igual</span>`;
             }
         }
 
         return `
             <tr class="hover:bg-slate-50 transition">
-                <td class="py-2 px-3 font-medium text-slate-800">${p.nombre}</td>
-                <td class="py-2 px-3 text-[#7C2D12] font-semibold">${actualTxt}</td>
-                <td class="py-2 px-3 text-slate-600">${anteriorTxt}</td>
-                <td class="py-2 px-3 font-mono text-slate-700">${varianzaTxt}</td>
-                <td class="py-2 px-3">${estadoHtml}</td>
+                <td class="py-1.5 px-3 font-medium text-slate-800">${p.nombre}</td>
+                <td class="py-1.5 px-3 text-[#7C2D12] font-semibold">${actualTxt}</td>
+                <td class="py-1.5 px-3 text-slate-600">${anteriorTxt}</td>
+                <td class="py-1.5 px-3 font-mono text-slate-700">${varianzaTxt}</td>
+                <td class="py-1.5 px-3">${estadoHtml}</td>
             </tr>
         `;
     }).join("");
