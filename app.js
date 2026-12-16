@@ -7,7 +7,7 @@ const PROVINCIAS_ECUADOR = [
     { nombre: "Cotopaxi (Latacunga)", lat: -0.9346, lon: -78.6155 },
     { nombre: "El Oro (Machala)", lat: -3.2581, lon: -79.9554 },
     { nombre: "Esmeraldas", lat: 0.9682, lon: -79.6517 },
-    { nombre: "Galápagos (Puerto Baquerizo)", lat: -0.9017, lon: -89.6102 },
+    { nombre: "Galápagos (Pto. Baquerizo)", lat: -0.9017, lon: -89.6102 },
     { nombre: "Guayas (Guayaquil)", lat: -2.1894, lon: -79.8891 },
     { nombre: "Imbabura (Ibarra)", lat: 0.3517, lon: -78.1223 },
     { nombre: "Loja", lat: -3.9931, lon: -79.2042 },
@@ -19,10 +19,10 @@ const PROVINCIAS_ECUADOR = [
     { nombre: "Pastaza (Puyo)", lat: -1.4837, lon: -78.0026 },
     { nombre: "Pichincha (Quito)", lat: -0.1807, lon: -78.4678 },
     { nombre: "Santa Elena", lat: -2.2262, lon: -80.8587 },
-    { nombre: "Santo Domingo de los Tsáchilas", lat: -0.2531, lon: -79.1754 },
+    { nombre: "Santo Domingo", lat: -0.2531, lon: -79.1754 },
     { nombre: "Sucumbíos (Nueva Loja)", lat: 0.0847, lon: -76.8828 },
     { nombre: "Tungurahua (Ambato)", lat: -1.2491, lon: -78.6168 },
-    { nombre: "Zamora Chinchipe (Zamora)", lat: -4.0692, lon: -78.9567 }
+    { nombre: "Zamora Chinchipe", lat: -4.0692, lon: -78.9567 }
 ];
 
 const NOMBRES_MESES_CORTOS = ["Ene", "Feb", "Mar", "Abr", "May", "Jun", "Jul", "Ago", "Sep", "Oct", "Nov", "Dic"];
@@ -31,15 +31,13 @@ const NOMBRES_MESES_LARGOS = [
     "Julio", "Agosto", "Septiembre", "Octubre", "Noviembre", "Diciembre"
 ];
 
-// 3 colores principales: 2 cálidos (#F97316 naranja, #F59E0B ámbar) y 1 opuesto frío (#06B6D4 cian)
-const COLOR_CALIDO = "#F97316";
-const COLOR_AMBAR = "#F59E0B";
-const COLOR_OPUESTO = "#06B6D4";
+// 3 colores principales: 2 cálidos (#9A3412 terracota oscuro, #D97706 ámbar oscuro) y 1 opuesto (#0E7490 cian oscuro)
+const COLOR_CALIDO_OSC = "#9A3412";
+const COLOR_AMBAR_OSC = "#D97706";
+const COLOR_OPUESTO_OSC = "#0E7490";
 
 let datosPorProvincia = [];
 let datosAnioAnteriorPorProvincia = [];
-let mapaLeaflet = null;
-let capaCirculos = null;
 
 let charts = {
     barrasMes: null,
@@ -48,32 +46,21 @@ let charts = {
 };
 
 document.addEventListener("DOMContentLoaded", () => {
-    inicializarMapa();
     inicializarSelectores();
     cargarDatosDesdeAPI();
 });
 
-function inicializarMapa() {
-    mapaLeaflet = L.map("mapa-ecuador").setView([-1.8312, -78.1834], 6);
-    L.tileLayer("https://{s}.basemaps.cartocdn.com/light_all/{z}/{x}/{y}{r}.png", {
-        attribution: "&copy; OpenStreetMap &copy; CARTO",
-        maxZoom: 18
-    }).addTo(mapaLeaflet);
-    capaCirculos = L.layerGroup().addTo(mapaLeaflet);
-}
-
 function colorPorTemperatura(temp) {
     if (temp === null || temp === undefined || Number.isNaN(temp)) return "#94a3b8";
-    if (temp >= 24) return COLOR_CALIDO;
-    if (temp >= 18) return COLOR_AMBAR;
-    return COLOR_OPUESTO;
+    if (temp >= 24) return COLOR_CALIDO_OSC;
+    if (temp >= 18) return COLOR_AMBAR_OSC;
+    return COLOR_OPUESTO_OSC;
 }
 
-// Determina la fecha límite hasta el último día del MES ANTERIOR
 function obtenerLimiteMesAnterior() {
     const hoy = new Date();
     const anioActual = hoy.getFullYear();
-    const mesActual = hoy.getMonth(); // 0 = Enero
+    const mesActual = hoy.getMonth();
 
     if (mesActual === 0) {
         return { anioDefecto: anioActual - 1, mesMaxIndex: 11, fechaCorte: `${anioActual - 1}-12-31` };
@@ -152,8 +139,7 @@ function actualizarDisponibilidadMeses() {
     Array.from(selMes.options).forEach(opt => {
         if (opt.value === "all") return;
         const m = parseInt(opt.value, 10);
-        const deshabilitado = anioSel === limite.anioDefecto && m > limite.mesMaxIndex;
-        opt.disabled = deshabilitado;
+        opt.disabled = anioSel === limite.anioDefecto && m > limite.mesMaxIndex;
     });
 
     if (selMes.value !== "all" && parseInt(selMes.value, 10) > limite.mesMaxIndex && anioSel === limite.anioDefecto) {
@@ -161,7 +147,6 @@ function actualizarDisponibilidadMeses() {
     }
 }
 
-// Consulta masiva en 1 sola llamada HTTP para todas las 24 provincias
 async function fetchTodasProvinciasBatch(anio, incluirHumedad) {
     const { inicio, fin } = rangoFechasAnio(anio);
     const lats = PROVINCIAS_ECUADOR.map(p => p.lat).join(",");
@@ -206,13 +191,12 @@ async function fetchTodasProvinciasBatch(anio, incluirHumedad) {
 async function cargarDatosDesdeAPI() {
     const dot = document.getElementById("estado-api");
     const txtActualizacion = document.getElementById("ultima-actualizacion");
-    dot.className = "w-2.5 h-2.5 rounded-full bg-amber-400 animate-pulse inline-block";
+    dot.className = "w-2 h-2 rounded-full bg-amber-600 animate-pulse inline-block";
     txtActualizacion.textContent = "Consultando API...";
 
     const anio = parseInt(document.getElementById("filtro-anio").value, 10);
 
     try {
-        // Solo 2 llamadas HTTP rápidas (año seleccionado + año anterior)
         const [actuales, anteriores] = await Promise.all([
             fetchTodasProvinciasBatch(anio, true),
             fetchTodasProvinciasBatch(anio - 1, false)
@@ -226,13 +210,13 @@ async function cargarDatosDesdeAPI() {
             dateStyle: "short",
             timeStyle: "medium"
         });
-        dot.className = "w-2.5 h-2.5 rounded-full bg-cyan-500 inline-block";
+        dot.className = "w-2 h-2 rounded-full bg-[#0E7490] inline-block";
 
         aplicarFiltrosLocales();
         actualizarTablaProvincias();
     } catch (err) {
         console.error("Error Open-Meteo:", err);
-        dot.className = "w-2.5 h-2.5 rounded-full bg-orange-500 inline-block";
+        dot.className = "w-2 h-2 rounded-full bg-[#9A3412] inline-block";
         txtActualizacion.textContent = "Error al consultar API";
     }
 }
@@ -287,7 +271,7 @@ function aplicarFiltrosLocales() {
     }
 
     actualizarKPIs(registrosFiltrados);
-    actualizarMapaCirculos(provSel);
+    renderizarMapaD3(provSel);
     actualizarGraficos(registrosFiltrados, mesSel !== "all");
 }
 
@@ -310,37 +294,93 @@ function actualizarKPIs(datos) {
         : "-- %";
 }
 
-function actualizarMapaCirculos(provSel) {
-    capaCirculos.clearLayers();
+// Mapa vectorial con D3.js (sin licencias ni claves externas)
+function renderizarMapaD3(provSel) {
+    const container = document.getElementById("mapa-ecuador-svg");
+    const tooltip = document.getElementById("tooltip-mapa");
+    const width = container.clientWidth || 520;
+    const height = container.clientHeight || 192;
 
-    datosPorProvincia.forEach(p => {
-        const regs = filtrarSerie(p.registros);
-        if (!regs.length) return;
-        const tempProm = +(regs.reduce((a, b) => a + b.media, 0) / regs.length).toFixed(1);
-        const esSeleccionada = provSel === "all" || parseInt(provSel, 10) === p.index;
+    container.innerHTML = "";
 
-        const circulo = L.circleMarker([p.lat, p.lon], {
-            radius: esSeleccionada ? 10 : 6,
-            fillColor: colorPorTemperatura(tempProm),
-            color: esSeleccionada ? "#0f172a" : "#64748b",
-            weight: esSeleccionada ? 2 : 1,
-            opacity: esSeleccionada ? 1 : 0.4,
-            fillOpacity: esSeleccionada ? 0.85 : 0.3
-        });
+    const svg = d3.select(container)
+        .append("svg")
+        .attr("width", width)
+        .attr("height", height);
 
-        circulo.bindTooltip(
-            `<strong>${p.nombre}</strong><br/>Temp. media: <b>${tempProm} °C</b>`,
-            { direction: "top" }
-        );
-        circulo.addTo(capaCirculos);
+    // Proyección centrada en Ecuador continental (-81.5 a -75.2 lon, -5.0 a 1.5 lat)
+    const projection = d3.geoMercator()
+        .center([-78.3, -1.6])
+        .scale(width * 3.1)
+        .translate([width * 0.56, height * 0.52]);
+
+    // Líneas sutiles de cuadrícula geográfica
+    const gridGroup = svg.append("g").attr("stroke", "#e2e8f0").attr("stroke-width", 0.7);
+    [-81, -79, -77, -75].forEach(lon => {
+        const [x] = projection([lon, 0]);
+        gridGroup.append("line").attr("x1", x).attr("x2", x).attr("y1", 0).attr("y2", height);
+    });
+    [-4, -2, 0, 1].forEach(lat => {
+        const [, y] = projection([-78, lat]);
+        gridGroup.append("line").attr("x1", 0).attr("x2", width).attr("y1", y).attr("y2", y);
     });
 
-    if (provSel !== "all") {
-        const p = datosPorProvincia[parseInt(provSel, 10)];
-        if (p) mapaLeaflet.setView([p.lat, p.lon], 8);
-    } else {
-        mapaLeaflet.setView([-1.8312, -78.1834], 6);
-    }
+    // Recuadro discreto para Galápagos en la esquina inferior izquierda
+    svg.append("rect")
+        .attr("x", 10)
+        .attr("y", height - 58)
+        .attr("width", 96)
+        .attr("height", 48)
+        .attr("rx", 6)
+        .attr("fill", "#ffffff")
+        .attr("stroke", "#cbd5e1")
+        .attr("stroke-dasharray", "3,2");
+
+    svg.append("text")
+        .attr("x", 16)
+        .attr("y", height - 45)
+        .attr("font-size", "9px")
+        .attr("fill", "#64748b")
+        .text("Galápagos");
+
+    const puntos = datosPorProvincia.map(p => {
+        const regs = filtrarSerie(p.registros);
+        const tempProm = regs.length
+            ? +(regs.reduce((a, b) => a + b.media, 0) / regs.length).toFixed(1)
+            : null;
+        const esGalapagos = p.lon < -85;
+        let cx, cy;
+        if (esGalapagos) {
+            // Posición relativa dentro del recuadro de Galápagos
+            cx = 58 + (p.lon + 89.6) * 14;
+            cy = height - 30 - (p.lat + 0.9) * 14;
+        } else {
+            [cx, cy] = projection([p.lon, p.lat]);
+        }
+        return { ...p, tempProm, cx, cy };
+    });
+
+    svg.selectAll("circle.circulo-provincia")
+        .data(puntos)
+        .enter()
+        .append("circle")
+        .attr("class", "circulo-provincia")
+        .attr("cx", d => d.cx)
+        .attr("cy", d => d.cy)
+        .attr("r", d => (provSel === "all" || parseInt(provSel, 10) === d.index) ? 6.5 : 4.5)
+        .attr("fill", d => colorPorTemperatura(d.tempProm))
+        .attr("fill-opacity", d => (provSel === "all" || parseInt(provSel, 10) === d.index) ? 0.9 : 0.35)
+        .attr("stroke", "#1e293b")
+        .attr("stroke-width", d => (provSel === "all" || parseInt(provSel, 10) === d.index) ? 1.5 : 0.8)
+        .on("mousemove", (event, d) => {
+            tooltip.classList.remove("hidden");
+            tooltip.style.left = `${event.clientX + 12}px`;
+            tooltip.style.top = `${event.clientY - 28}px`;
+            tooltip.innerHTML = `<strong>${d.nombre}</strong><br/>Temp. media: ${d.tempProm !== null ? d.tempProm + " °C" : "N/D"}`;
+        })
+        .on("mouseleave", () => {
+            tooltip.classList.add("hidden");
+        });
 }
 
 function destruirGraficos() {
@@ -393,7 +433,7 @@ function actualizarGraficos(datos, vistaDiaria) {
                 label: "Temperatura (°C)",
                 data: serieTemp,
                 backgroundColor: serieTemp.map(t => colorPorTemperatura(t)),
-                borderRadius: 5
+                borderRadius: 4
             }]
         },
         options: {
@@ -401,24 +441,24 @@ function actualizarGraficos(datos, vistaDiaria) {
             maintainAspectRatio: false,
             plugins: { legend: { display: false } },
             scales: {
-                x: { ticks: { color: "#475569", font: { size: 11 } }, grid: { display: false } },
-                y: { ticks: { color: "#475569", font: { size: 11 } }, grid: { color: "#e2e8f0" } }
+                x: { ticks: { color: "#475569", font: { size: 10 } }, grid: { display: false } },
+                y: { ticks: { color: "#475569", font: { size: 10 } }, grid: { color: "#e2e8f0" } }
             }
         }
     });
 
-    // 2. Gráfico lineal sin curvas (tension: 0) para tendencia
+    // 2. Gráfico lineal sin curvas (tension: 0)
     const deltaTotal = serieTemp.length >= 2 ? +(serieTemp[serieTemp.length - 1] - serieTemp[0]).toFixed(1) : 0;
     const badgeTendencia = document.getElementById("indicador-tendencia");
     if (deltaTotal > 0) {
         badgeTendencia.textContent = `▲ Subió (+${deltaTotal} °C)`;
-        badgeTendencia.className = "text-[11px] font-semibold px-2.5 py-0.5 rounded-full bg-orange-100 text-orange-700";
+        badgeTendencia.className = "text-[11px] font-semibold px-2.5 py-0.5 rounded-full bg-amber-100 text-[#7C2D12]";
     } else if (deltaTotal < 0) {
         badgeTendencia.textContent = `▼ Bajó (${deltaTotal} °C)`;
-        badgeTendencia.className = "text-[11px] font-semibold px-2.5 py-0.5 rounded-full bg-cyan-100 text-cyan-700";
+        badgeTendencia.className = "text-[11px] font-semibold px-2.5 py-0.5 rounded-full bg-cyan-100 text-[#0E7490]";
     } else {
         badgeTendencia.textContent = "= Estable (0.0 °C)";
-        badgeTendencia.className = "text-[11px] font-semibold px-2.5 py-0.5 rounded-full bg-amber-100 text-amber-700";
+        badgeTendencia.className = "text-[11px] font-semibold px-2.5 py-0.5 rounded-full bg-slate-100 text-slate-700";
     }
 
     charts.tendenciaRecta = new Chart(document.getElementById("grafico-tendencia-recta"), {
@@ -428,12 +468,12 @@ function actualizarGraficos(datos, vistaDiaria) {
             datasets: [{
                 label: "Temperatura (°C)",
                 data: serieTemp,
-                borderColor: COLOR_AMBAR,
-                backgroundColor: COLOR_AMBAR,
-                borderWidth: 2.5,
+                borderColor: COLOR_AMBAR_OSC,
+                backgroundColor: COLOR_AMBAR_OSC,
+                borderWidth: 2,
                 tension: 0,
-                pointRadius: 3.5,
-                pointBackgroundColor: COLOR_CALIDO
+                pointRadius: 3,
+                pointBackgroundColor: COLOR_CALIDO_OSC
             }]
         },
         options: {
@@ -441,17 +481,17 @@ function actualizarGraficos(datos, vistaDiaria) {
             maintainAspectRatio: false,
             plugins: { legend: { display: false } },
             scales: {
-                x: { ticks: { color: "#475569", font: { size: 11 } }, grid: { display: false } },
-                y: { ticks: { color: "#475569", font: { size: 11 } }, grid: { color: "#e2e8f0" } }
+                x: { ticks: { color: "#475569", font: { size: 10 } }, grid: { display: false } },
+                y: { ticks: { color: "#475569", font: { size: 10 } }, grid: { color: "#e2e8f0" } }
             }
         }
     });
 
-    // 3. Gráfico de niveles de humedad
+    // 3. Gráfico de humedad
     const ctxHum = document.getElementById("grafico-humedad").getContext("2d");
-    const gradHum = ctxHum.createLinearGradient(0, 0, 0, 210);
-    gradHum.addColorStop(0, "rgba(6, 182, 212, 0.28)");
-    gradHum.addColorStop(1, "rgba(6, 182, 212, 0.02)");
+    const gradHum = ctxHum.createLinearGradient(0, 0, 0, 180);
+    gradHum.addColorStop(0, "rgba(14, 116, 144, 0.25)");
+    gradHum.addColorStop(1, "rgba(14, 116, 144, 0.02)");
 
     charts.humedad = new Chart(ctxHum, {
         type: "line",
@@ -460,12 +500,12 @@ function actualizarGraficos(datos, vistaDiaria) {
             datasets: [{
                 label: "Humedad Relativa (%)",
                 data: serieHum,
-                borderColor: COLOR_OPUESTO,
+                borderColor: COLOR_OPUESTO_OSC,
                 backgroundColor: gradHum,
                 fill: true,
-                tension: 0.25,
-                pointRadius: 3,
-                pointBackgroundColor: COLOR_OPUESTO
+                tension: 0.2,
+                pointRadius: 2.5,
+                pointBackgroundColor: COLOR_OPUESTO_OSC
             }]
         },
         options: {
@@ -473,8 +513,8 @@ function actualizarGraficos(datos, vistaDiaria) {
             maintainAspectRatio: false,
             plugins: { legend: { display: false } },
             scales: {
-                x: { ticks: { color: "#475569", font: { size: 11 } }, grid: { display: false } },
-                y: { min: 0, max: 100, ticks: { color: "#475569", font: { size: 11 } }, grid: { color: "#e2e8f0" } }
+                x: { ticks: { color: "#475569", font: { size: 10 } }, grid: { display: false } },
+                y: { min: 0, max: 100, ticks: { color: "#475569", font: { size: 10 } }, grid: { color: "#e2e8f0" } }
             }
         }
     });
@@ -532,27 +572,27 @@ function actualizarTablaProvincias() {
         const anteriorTxt = promAnterior !== null ? `${promAnterior.toFixed(1)} °C` : "N/D";
 
         let varianzaTxt = "N/D";
-        let estadoHtml = `<span class="text-xs text-slate-400">Sin dato</span>`;
+        let estadoHtml = `<span class="text-[11px] text-slate-400">Sin dato</span>`;
 
         if (promActual !== null && promAnterior !== null) {
             const diff = +(promActual - promAnterior).toFixed(1);
             varianzaTxt = `${diff > 0 ? "+" : ""}${diff.toFixed(1)} °C`;
             if (diff > 0) {
-                estadoHtml = `<span class="text-xs font-semibold px-2.5 py-0.5 rounded-full bg-orange-100 text-orange-700">Mayor</span>`;
+                estadoHtml = `<span class="text-[11px] font-semibold px-2 py-0.5 rounded-full bg-amber-100 text-[#7C2D12]">Mayor</span>`;
             } else if (diff < 0) {
-                estadoHtml = `<span class="text-xs font-semibold px-2.5 py-0.5 rounded-full bg-cyan-100 text-cyan-700">Menor</span>`;
+                estadoHtml = `<span class="text-[11px] font-semibold px-2 py-0.5 rounded-full bg-cyan-100 text-[#0E7490]">Menor</span>`;
             } else {
-                estadoHtml = `<span class="text-xs font-semibold px-2.5 py-0.5 rounded-full bg-amber-100 text-amber-700">Igual</span>`;
+                estadoHtml = `<span class="text-[11px] font-semibold px-2 py-0.5 rounded-full bg-slate-100 text-slate-700">Igual</span>`;
             }
         }
 
         return `
             <tr class="hover:bg-slate-50 transition">
-                <td class="py-2.5 px-4 font-medium text-slate-800">${p.nombre}</td>
-                <td class="py-2.5 px-4 text-orange-600 font-semibold">${actualTxt}</td>
-                <td class="py-2.5 px-4 text-slate-600">${anteriorTxt}</td>
-                <td class="py-2.5 px-4 font-mono text-slate-700">${varianzaTxt}</td>
-                <td class="py-2.5 px-4">${estadoHtml}</td>
+                <td class="py-2 px-3 font-medium text-slate-800">${p.nombre}</td>
+                <td class="py-2 px-3 text-[#7C2D12] font-semibold">${actualTxt}</td>
+                <td class="py-2 px-3 text-slate-600">${anteriorTxt}</td>
+                <td class="py-2 px-3 font-mono text-slate-700">${varianzaTxt}</td>
+                <td class="py-2 px-3">${estadoHtml}</td>
             </tr>
         `;
     }).join("");
